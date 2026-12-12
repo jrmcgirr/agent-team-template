@@ -1,0 +1,28 @@
+# Humans who must approve changes to protected paths.
+# The night bot is intentionally not listed, so it cannot approve its own pull request.
+# scripts/new-project.sh replaces __REPO_OWNER__ with the GitHub user or org that owns the repo.
+# scripts/protected-paths.txt is the same list the night proxy and the gh wrapper enforce.
+
+/night/ @__REPO_OWNER__
+/.github/ @__REPO_OWNER__
+/scripts/ @__REPO_OWNER__
+/policy/ @__REPO_OWNER__
+/tests/ @__REPO_OWNER__
+/.claude/ @__REPO_OWNER__
+/.cursor/ @__REPO_OWNER__
+/.codex/ @__REPO_OWNER__
+/.gemini/ @__REPO_OWNER__
+/.agents/ @__REPO_OWNER__
+/hooks/ @__REPO_OWNER__
+/agents/ @__REPO_OWNER__
+/.beads/hooks/ @__REPO_OWNER__
+/AGENTS.md @__REPO_OWNER__
+/CLAUDE.md @__REPO_OWNER__
+/GEMINI.md @__REPO_OWNER__
+/GROK.md @__REPO_OWNER__
+/CONVENTIONS.md @__REPO_OWNER__
+/devin.md @__REPO_OWNER__
+/Makefile @__REPO_OWNER__
+/CODEOWNERS @__REPO_OWNER__
+/.gitleaks.toml @__REPO_OWNER__
+/.aider.conf.yml @__REPO_OWNER__

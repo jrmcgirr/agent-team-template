@@ -1,0 +1,4 @@
+# Bead ids the night image may claim. One id per line. Blank lines and # comments are ignored.
+# This file is a protected path. An agent does not add itself to the list by labeling a bead.
+# scripts/new-project.sh fills the placeholder below with the seeded night-test bead.
+__BEAD_NIGHT_TEST__

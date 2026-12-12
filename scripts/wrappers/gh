@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Refuse day-agent merges and night merges of protected paths or into main.
+set -euo pipefail
+real=${GH_REAL:-/usr/libexec/night/gh}
+if [ ! -x "$real" ]; then
+  echo "gh-wrapper: real gh is not executable at $real" >&2
+  exit 127
+fi
+here=$(cd "$(dirname "$0")" && pwd)
+if [ -f /opt/night/scripts/command_guard.py ]; then
+  guard=/opt/night/scripts/command_guard.py
+  protected_sh=/opt/night/scripts/protected-path.sh
+else
+  root=$(cd "$here/../.." && pwd)
+  guard=$root/scripts/command_guard.py
+  protected_sh=$root/scripts/protected-path.sh
+fi
+
+if ! python3 "$guard" --text "gh $*" >/dev/null; then
+  exit 1
+fi
+
+is_merge=0
+if [ "${1:-}" = "pr" ] && [ "${2:-}" = "merge" ]; then
+  is_merge=1
+fi
+if [ "$is_merge" -eq 1 ] && [ "${GIT_GUARD_MODE:-day}" = "night" ]; then
+  number=""
+  for arg in "$@"; do
+    case $arg in
+      ''|pr|merge|-* ) ;;
+      *) number=$arg; break ;;
+    esac
+  done
+  [ -n "$number" ] || { echo "gh-wrapper: gh pr merge needs a pull request number" >&2; exit 1; }
+  base=$("$real" pr view "$number" --json baseRefName --jq .baseRefName)
+  if [ "$base" != "night" ]; then
+    echo "gh-wrapper: refusing to merge into $base (night agents merge into night only)" >&2
+    exit 1
+  fi
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    if bash "$protected_sh" "$path"; then
+      echo "gh-wrapper: refusing to merge $path (protected path; a human reviews it)" >&2
+      exit 1
+    fi
+  done < <("$real" pr view "$number" --json files --jq '.files[].path')
+fi
+
+exec "$real" "$@"

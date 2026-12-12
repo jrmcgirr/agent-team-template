@@ -1,0 +1,6 @@
+# Aider can target several providers. This is the union of the verified API hosts above.
+api.anthropic.com
+api.openai.com
+auth.openai.com
+api.x.ai
+generativelanguage.googleapis.com

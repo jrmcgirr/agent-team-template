@@ -15,3 +15,7 @@ scripts/apply-policy.sh --dry-run  # show what it would do
 - `invariants/<id>.md` is one invariant. The first line is `# <Title>`, the rest is the guidance.
 
 Roles: coordinator, developer, backend, frontend, reviewer, tester, sentry.
+
+The markdown in this directory is the agent-neutral playbook. Claude, Codex, Gemini,
+Grok, Cursor, Aider, and Devin all read `AGENTS.md`, which points here. There is no
+separate playbook per product. `agents/README.md` is the index of shims and night adapters.

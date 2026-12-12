@@ -95,9 +95,12 @@ rm -f "$ids"
 git add -A
 git commit -q -m "Seed the starter beads"
 
+scripts/install-guards.sh
+
 echo
 echo "Done. Check the result (git log -3 --stat, bd list), then:"
 echo "  git push origin main          # the setup commits"
 echo "  bd dolt push                  # the beads database (refs/dolt/data)"
-echo "  scripts/setup-github.sh       # protect main, create the night branch"
+echo "  scripts/install-guards.sh     # local push/merge guards for every agent"
+echo "  scripts/setup-github.sh       # rulesets for main and night, create the night branch"
 echo "Then follow README.md from step 3: the BeadHub project, bdh :init as $coordinator, scripts/apply-policy.sh."

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Chain to the beads hook when it exists. The beads copy fails closed on timeout.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+target=$root/.beads/hooks/pre-commit
+if [ -x "$target" ]; then
+  exec "$target" "$@"
+fi

@@ -1,0 +1,11 @@
+title = "agent-team-template"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Pinned checksums are hashes, not credentials"
+paths = [
+  '''scripts/tool-checksums.txt''',
+  '''night/night.env.example''',
+]

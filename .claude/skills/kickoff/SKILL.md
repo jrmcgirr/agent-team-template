@@ -20,8 +20,7 @@ bdh update __BEAD_KICKOFF__ --claim && bdh dolt push   # the kickoff bead
 git fetch && git checkout -b <your-alias>/kickoff origin/main
 ```
 
-Read `kickoff/BRIEF.md`, `PROGRESS.md`, `contracts/README.md`, and the team rules at
-the top of `CLAUDE.md`. If the challenge, idea, stack, or team and lanes are missing or
+Read `kickoff/BRIEF.md`, `PROGRESS.md`, `contracts/README.md`, and `AGENTS.md`. If the challenge, idea, stack, or team and lanes are missing or
 `?`, **ask the user now** in one message listing every gap. Don't guess these four.
 Smaller gaps you can fill with a sensible default; flag them in step 7.
 

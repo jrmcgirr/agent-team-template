@@ -1,0 +1,2 @@
+# TODO: do not add Cursor API hosts until a dry run shows the hostnames the CLI actually dials.
+# Unverified candidates (not enabled): api2.cursor.sh, api.cursor.com

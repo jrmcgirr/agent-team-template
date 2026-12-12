@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# PATH wrapper. The real binary is GIT_REAL or /usr/libexec/night/git.
+set -euo pipefail
+real=${GIT_REAL:-/usr/libexec/night/git}
+if [ ! -x "$real" ]; then
+  echo "git-wrapper: real git is not executable at $real" >&2
+  exit 127
+fi
+root=$(cd "$(dirname "$0")/../.." && pwd)
+# In the image this file lives in /usr/local/bin and the guard is /opt/night/scripts.
+if [ -x /opt/night/scripts/git-guard.sh ]; then
+  guard=/opt/night/scripts/git-guard.sh
+else
+  guard=$root/scripts/git-guard.sh
+fi
+"$guard" check-git "$@"
+exec "$real" "$@"

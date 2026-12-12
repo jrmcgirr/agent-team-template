@@ -1,0 +1,5 @@
+# Codex CLI with an API key uses the OpenAI API. auth.openai.com is the documented login host.
+# chatgpt.com is included because current Codex non-interactive docs also describe ChatGPT-account auth.
+api.openai.com
+auth.openai.com
+chatgpt.com

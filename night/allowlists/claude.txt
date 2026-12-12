@@ -1,0 +1,2 @@
+# Claude Code talks to Anthropic. Verified as the API host the CLI uses.
+api.anthropic.com

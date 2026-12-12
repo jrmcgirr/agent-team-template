@@ -1,7 +1,8 @@
 # Agent team template
 
-A starting repo for a few people, each running several Claude Code agents, building one
-project together. The agents share a backlog and talk to each other through
+A starting repo for a few people, each running several coding agents, building one
+project together. Claude Code, Codex, Gemini CLI, Grok, Cursor, Aider, and Devin can
+share one backlog. The agents talk to each other through
 [BeadHub](https://app.beadhub.ai) (`bdh`, a coordination layer over
 [Beads](https://github.com/gastownhall/beads) `bd`), and an optional overnight swarm of
 sandboxed agents keeps working while the humans sleep.
@@ -12,14 +13,14 @@ Once your project's kickoff runs, its `/kickoff` skill replaces this README with
 
 | Path | What it does |
 |---|---|
-| `CLAUDE.md`, `AGENTS.md` | Team rules every agent reads first: the bead loop, branches, PRs, boundaries, talking |
+| `AGENTS.md` | Team rules every agent reads. `CLAUDE.md`, `GEMINI.md`, `GROK.md`, `devin.md`, `CONVENTIONS.md` are shims |
 | `policy/` | Role playbooks (coordinator, developer, backend, frontend, reviewer, tester, sentry) pushed to BeadHub by `scripts/apply-policy.sh` |
 | `ONBOARDING.md` | Teammate setup in about 15 minutes, plus the team dry-run checklist |
 | `kickoff/`, `.claude/skills/kickoff/` | Hour-0 kit: humans fill in `BRIEF.md`, the coordinator runs `/kickoff` to draft `DEMO.md`, `ARCHITECTURE.md`, `contracts/` and a validated backlog |
 | `scripts/beads-from-json.py` | Turns a backlog JSON file into beads with lanes, priorities and dependencies |
 | `scripts/test.sh`, `Makefile` | `make test` / `make test-fast` find and run every Python, JS and shell suite, with short agent-friendly output |
 | `.github/workflows/ci.yml` | CI runs `make test` on every PR and on `main` and `night` |
-| `night/` | Overnight swarm: Docker containers with a default-deny egress firewall that take `night-ok` beads and merge into the `night` branch only |
+| `night/` | Overnight swarm: one image, `AGENT=claude` (or codex, gemini, grok, aider, cursor). A proxy holds credentials. Protected paths need a human review before they land on `night` |
 | `PROGRESS.md`, `contracts/` | The running log, and the shared interfaces only the coordinator edits |
 
 ## Start a new project
@@ -62,7 +63,13 @@ You need `gh`, `bd` 1.3.4 and `bdh` 0.12.3 (install commands in `ONBOARDING.md` 
    if you'll use the overnight swarm, the night dry run (`night/DRY_RUN.md`).
 
 6. When the work starts: fill in `kickoff/BRIEF.md` and run `/kickoff` in the coordinator's
-   Claude Code session.
+   session (any agent that can read `AGENTS.md`).
+
+## Bring your own agent
+
+`AGENTS.md` is the only copy of the team rules. Each product has a short shim and, for the night swarm, an adapter in `night/agents/` plus the API hosts in `night/allowlists/`. The bead loop (`bdh update <id> --claim`, a branch, a pull request, a human merge, `bdh close`) is the same for every agent. Guards that do not depend on the product are `hooks/`, the GitHub rulesets from `scripts/setup-github.sh`, and the night container. `agents/README.md` is the index, including where a headless command is still a TODO.
+
+GitHub setup is a script you run. This repo does not change branch protection or rulesets by itself.
 
 ## Changing the template
 

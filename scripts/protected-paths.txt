@@ -1,0 +1,26 @@
+# Paths a night agent must not land on main or on night without a human review.
+# A line ending in / is a directory prefix. Any other line is an exact path.
+# CODEOWNERS and scripts/protected-path.sh both read this file.
+night/
+.github/
+scripts/
+policy/
+tests/
+.claude/
+.cursor/
+.codex/
+.gemini/
+.agents/
+hooks/
+agents/
+.beads/hooks/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+GROK.md
+CONVENTIONS.md
+devin.md
+Makefile
+CODEOWNERS
+.gitleaks.toml
+.aider.conf.yml

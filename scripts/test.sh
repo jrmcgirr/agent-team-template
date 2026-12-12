@@ -9,12 +9,20 @@
 # fast mode: Python runs `pytest -x -m "not slow"`; JS runs the `test:fast`
 # script if package.json has one, else `test`. Mark slow tests to keep fast mode
 # under ~2 minutes.
+#
+# Fail closed: no suites, a missing lockfile, or a failed install is a failure.
+# Python uses `uv run --frozen`. JS installs with --ignore-scripts.
+# TEST_ROOT, when set, is the tree to scan (tests point it at a fixture).
 set -uo pipefail
 
 MODE="${1:-full}"
 case "$MODE" in full|fast) ;; *) echo "usage: $0 full|fast" >&2; exit 2 ;; esac
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -n "${TEST_ROOT:-}" ]; then
+  ROOT=$(cd "$TEST_ROOT" && pwd)
+else
+  ROOT=$(cd "$(dirname "$0")/.." && pwd)
+fi
 cd "$ROOT" || exit 1
 mkdir -p agent_logs
 LOG="$ROOT/agent_logs/test-$MODE-$(date +%Y%m%d-%H%M%S).log"
@@ -36,48 +44,65 @@ run() { # run <name> <dir> <command...>
   fi
 }
 
-find_projects() { # find_projects <marker-file>
-  find . -maxdepth 3 -name "$1" -not -path '*/node_modules/*' -not -path './.git/*' \
-    -not -path './.beads/*' -not -path './night/*' | sort | while read -r f; do dirname "$f"; done
-}
-
-# Python (uv)
-for dir in $(find_projects pyproject.toml); do
+# Python (uv). --frozen refuses a tree whose lock is missing or stale.
+while IFS= read -r -d '' marker; do
+  dir=$(dirname "$marker")
   if [ "$MODE" = fast ]; then
-    run pytest "$dir" uv run pytest -q -x -m "not slow"
+    run pytest "$dir" uv run --frozen pytest -q -x -m "not slow"
   else
-    run pytest "$dir" uv run pytest -q
+    run pytest "$dir" uv run --frozen pytest -q
   fi
-done
+done < <(find . -maxdepth 3 -name pyproject.toml -not -path '*/node_modules/*' -not -path './.git/*' \
+  -not -path './.beads/*' -not -path './night/*' -print0)
 
-# JS / TS (pnpm if there's a pnpm lockfile, else npm)
-for dir in $(find_projects package.json); do
-  if [ -f "$dir/pnpm-lock.yaml" ]; then pm=pnpm; else pm=npm; fi
+# JS / TS. No lockfile and a failed install are failures. Lifecycle scripts are not run.
+while IFS= read -r -d '' marker; do
+  dir=$(dirname "$marker")
+  ran=$((ran + 1))
+  if [ -f "$dir/pnpm-lock.yaml" ]; then
+    pm=pnpm
+  elif [ -f "$dir/package-lock.json" ]; then
+    pm=npm
+  else
+    echo "ERROR: $dir has package.json but no package-lock.json or pnpm-lock.yaml; refusing to install"
+    failed=$((failed + 1))
+    continue
+  fi
   if [ ! -d "$dir/node_modules" ]; then
     if [ "$pm" = pnpm ]; then
-      (cd "$dir" && pnpm install --frozen-lockfile) >>"$LOG" 2>&1
-    elif [ -f "$dir/package-lock.json" ]; then
-      (cd "$dir" && npm ci) >>"$LOG" 2>&1
+      install=(pnpm install --frozen-lockfile --ignore-scripts)
     else
-      (cd "$dir" && npm install) >>"$LOG" 2>&1
+      install=(npm ci --ignore-scripts)
+    fi
+    echo "=== install ($dir): ${install[*]}" >>"$LOG"
+    if ! (cd "$dir" && "${install[@]}") >>"$LOG" 2>&1; then
+      echo "ERROR: install failed in $dir; details in ${LOG#"$ROOT"/}"
+      failed=$((failed + 1))
+      continue
     fi
   fi
   script="test"
   if [ "$MODE" = fast ] && grep -q '"test:fast"' "$dir/package.json"; then script=test:fast; fi
-  run "$pm $script" "$dir" "$pm" run "$script"
-done
+  echo "=== $pm $script ($dir)" >>"$LOG"
+  if (cd "$dir" && "$pm" run "$script") >>"$LOG" 2>&1; then
+    echo "ok     $pm $script ($dir)"
+  else
+    echo "ERROR: $pm $script failed in $dir; details in ${LOG#"$ROOT"/}"
+    failed=$((failed + 1))
+  fi
+done < <(find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' -not -path './.git/*' \
+  -not -path './.beads/*' -not -path './night/*' -print0)
 
-# Shell tests: every executable tests/*.sh is its own suite
 if [ -d tests ]; then
-  for t in tests/*.sh; do
-    [ -f "$t" ] && [ -x "$t" ] || continue
+  while IFS= read -r -d '' t; do
+    [ -x "$t" ] || continue
     run "$(basename "$t")" . "./$t"
-  done
+  done < <(find tests -maxdepth 1 -name '*.sh' -print0)
 fi
 
 if [ "$ran" -eq 0 ]; then
-  echo "WARNING: no test suites found yet (add a pyproject.toml or package.json with tests)"
-  exit 0
+  echo "ERROR: no test suites found (fail closed). Add a project with tests or an executable tests/*.sh."
+  exit 1
 fi
 
 echo "$ran suite(s), $failed failed"

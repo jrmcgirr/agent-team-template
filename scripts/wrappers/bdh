@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Night container wrapper. Claims must be on the image allowlist.
+# Adding the night-ok label is refused: that list is a human pull request.
+set -euo pipefail
+real=${BDH_REAL:-/usr/libexec/night/bdh}
+if [ ! -x "$real" ]; then
+  echo "bdh-wrapper: real bdh is not executable at $real" >&2
+  exit 127
+fi
+allow=${NIGHT_ALLOWLIST:-/opt/night/trusted/night/approved-beads.txt}
+
+if [ "${1:-}" = "label" ] && [ "${2:-}" = "add" ]; then
+  for arg in "$@"; do
+    if [ "$arg" = "night-ok" ]; then
+      echo "bdh-wrapper: refusing to add night-ok. A human adds the bead id to night/approved-beads.txt and reviews that PR." >&2
+      exit 1
+    fi
+  done
+fi
+
+if [ "${1:-}" = "update" ]; then
+  claim=0
+  for arg in "$@"; do
+    if [ "$arg" = "--claim" ]; then
+      claim=1
+    fi
+  done
+  if [ "$claim" -eq 1 ]; then
+    bead=${2:-}
+    case $bead in
+      ''|--*)
+        echo "bdh-wrapper: bdh update <id> --claim needs the bead id before the flags" >&2
+        exit 1
+        ;;
+    esac
+    if [ ! -f "$allow" ] || ! grep -qx -- "$bead" "$allow"; then
+      echo "bdh-wrapper: $bead is not on the night allowlist baked into this image" >&2
+      exit 1
+    fi
+  fi
+fi
+
+exec "$real" "$@"

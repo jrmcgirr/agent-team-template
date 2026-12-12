@@ -1,0 +1,4 @@
+read:
+  - AGENTS.md
+  - policy/README.md
+auto-commits: false

@@ -1,0 +1,4 @@
+# API-key Gemini. The Code Assist endpoint is intentionally absent until a dry run confirms the hostname.
+generativelanguage.googleapis.com
+oauth2.googleapis.com
+accounts.google.com
