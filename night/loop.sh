@@ -6,24 +6,29 @@ set -uo pipefail
 
 : "${REPO:?}" "${BEADHUB_PROJECT:?}" "${BEADHUB_ALIAS:?}"
 END=$(( $(date +%s) + ${NIGHT_HOURS:-8} * 3600 ))
-WS=/home/agent/workspace
-PROMPT_SRC=/opt/night/trusted/night/NIGHT_PROMPT.md
-ALLOW=/opt/night/trusted/night/approved-beads.txt
-AGENT_RUN=/opt/night/agents/run-agent.sh
+# Defaults match the image. Tests point these at a scratch tree.
+NIGHT_ROOT=${NIGHT_ROOT:-/opt/night}
+WS=${NIGHT_WORKSPACE:-/home/agent/workspace}
+PROMPT_SRC=$NIGHT_ROOT/trusted/night/NIGHT_PROMPT.md
+ALLOW=$NIGHT_ROOT/trusted/night/approved-beads.txt
+AGENT_RUN=${NIGHT_AGENT_RUN:-$NIGHT_ROOT/agents/run-agent.sh}
+READY_PY=${NIGHT_READY_PY:-$NIGHT_ROOT/allowlist_ready.py}
+TRUSTED=$NIGHT_ROOT/trusted
 
 log() { echo "[$(date +%H:%M:%S) $BEADHUB_ALIAS] $*"; }
 
 cd "$WS" || exit 1
-mkdir -p agent_logs
 n=0
 while [ "$(date +%s)" -lt "$END" ]; do
   n=$((n + 1))
   git fetch --quiet origin
   git switch --quiet night && git reset --quiet --hard origin/night && git clean -fdq
+  # git clean removes untracked logs. Recreate the directory after it.
+  mkdir -p agent_logs
   # Instructions the model reads first are the image copies, over the branch.
   for trusted in AGENTS.md GEMINI.md GROK.md CONVENTIONS.md devin.md CLAUDE.md; do
-    if [ -f "/opt/night/trusted/$trusted" ]; then
-      cp -f "/opt/night/trusted/$trusted" "$WS/$trusted"
+    if [ -f "$TRUSTED/$trusted" ]; then
+      cp -f "$TRUSTED/$trusted" "$WS/$trusted"
     fi
   done
   bdh dolt pull >/dev/null 2>&1 || log "WARN: dolt pull failed"
@@ -32,6 +37,16 @@ while [ "$(date +%s)" -lt "$END" ]; do
   cat "$PROMPT_SRC" >"$prompt"
   printf '\n%s\n' "You may claim only these bead ids (baked into the image; the night-ok label is not enough):" >>"$prompt"
   grep -vE '^[[:space:]]*(#|$)' "$ALLOW" >>"$prompt" || true
+
+  # A direct launch must not hand the model a real token. The proxy replaces placeholders.
+  if [ -n "${GH_TOKEN:-}" ] && [ "$GH_TOKEN" != "local-proxy-placeholder" ]; then
+    export GH_TOKEN=local-proxy-placeholder
+  fi
+  for secret_var in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY GOOGLE_API_KEY XAI_API_KEY BEADHUB_API_KEY; do
+    if [ -n "${!secret_var:-}" ] && [ "${!secret_var}" != "local-proxy-placeholder" ]; then
+      unset "$secret_var"
+    fi
+  done
 
   log "session $n starting (AGENT=${AGENT:-claude})"
   started=$(date +%s)
@@ -53,12 +68,12 @@ while [ "$(date +%s)" -lt "$END" ]; do
 
   ready=$(mktemp)
   bdh ready --json >"$ready" 2>/dev/null || true
-  if ! python3 /opt/night/allowlist_ready.py "$ALLOW" "$ready"; then
+  if ! python3 "$READY_PY" "$ALLOW" "$ready"; then
     log "no allowlisted beads ready; stopping"
     rm -f "$ready"
     break
   fi
   rm -f "$ready"
-  sleep 10
+  sleep "${NIGHT_SLEEP:-10}"
 done
 log "done"
