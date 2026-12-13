@@ -26,15 +26,20 @@ names the bead:
 `strict` means the test turns red as soon as the feature works, which tells the
 implementer to remove the marker in their PR.
 
-### Making beads night-ok
+### Making a bead eligible for the night swarm
 
-When a bead's acceptance criterion is fully covered by tests that run in `make test`:
+When a bead's acceptance criterion is fully covered by tests that run in `make test`,
+open a pull request that adds the bead id on its own line in `night/approved-beads.txt`
+and mail the human:
+
 ```bash
-bdh label add <id> night-ok
-bdh :aweb mail send {{COORDINATOR}} "<id> is now night-ok: covered by <test names>"
+bdh :aweb mail send {{COORDINATOR}} "<id> is covered by <test names>; please review night/approved-beads.txt"
 ```
-Only do this if a wrong implementation would fail the tests. UI look, copy and demo
-polish are never night-ok.
+
+Do not run `bdh label add <id> night-ok`. The label does not authorize night work.
+The night image only claims ids that were in that file when the image was built, and
+the file is a protected path a human has to merge. Only ask when a wrong
+implementation would fail the tests. UI look, copy, and demo polish never go on the list.
 
 ### Keep test-fast fast
 

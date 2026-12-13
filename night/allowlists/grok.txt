@@ -1,0 +1,2 @@
+# Grok CLI with XAI_API_KEY.
+api.x.ai

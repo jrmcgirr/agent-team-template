@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Checks a night container's setup without claiming work or registering an identity.
-# Run with: night/launch.sh preflight
+# Checks a night container without claiming work or registering an identity.
 # Prints one line per check: ok / FAIL / skip. Exits non-zero if anything failed.
 set -uo pipefail
 
@@ -9,72 +8,55 @@ ok()   { echo "ok    $*"; }
 fail() { echo "FAIL  $*"; fails=$((fails + 1)); }
 skip() { echo "skip  $*"; }
 
-# 1. Environment
-for v in REPO GH_TOKEN BEADHUB_PROJECT BEADHUB_API_KEY; do
+for v in REPO BEADHUB_PROJECT; do
   if [ -n "${!v:-}" ]; then ok "env $v is set"; else fail "env $v is empty (night/night.env)"; fi
 done
-if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}" ]; then
-  ok "env Claude credential is set"
+if [ "${NIGHT_BEADHUB_CONFIGURED:-no}" = "yes" ]; then
+  ok "BeadHub API key was given to the entrypoint (it is not in this process)"
 else
-  fail "env CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY must be set"
+  fail "BEADHUB_API_KEY was empty"
+fi
+if [ "${GH_TOKEN:-}" = "local-proxy-placeholder" ] || [ -z "${GH_TOKEN:-}" ]; then
+  ok "GH_TOKEN is not a long-lived secret in this process"
+else
+  fail "GH_TOKEN in the agent process is not the proxy placeholder"
 fi
 
-# 2. Firewall: blocked off-list, open to what the agent needs
-if curl -s --max-time 5 https://example.com >/dev/null; then
+health=$(curl -fsS --max-time 5 http://127.0.0.1:8888/health 2>/dev/null || true)
+if [ -n "$health" ]; then ok "egress proxy health $health"; else fail "egress proxy /health failed"; fi
+
+if curl -fsS --max-time 5 https://example.com -o /dev/null; then
   fail "firewall: example.com is reachable (should be blocked)"
 else
   ok "firewall: example.com blocked"
 fi
-for url in https://api.github.com/zen https://api.anthropic.com https://app.beadhub.ai https://registry.npmjs.org https://pypi.org/simple/; do
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url")
-  if [ "$code" != "000" ]; then ok "firewall: $url reachable ($code)"; else fail "firewall: $url unreachable"; fi
-done
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 https://api.github.com/zen || true)
+if [ "$code" != "000" ] && [ -n "$code" ]; then ok "firewall: api.github.com reachable ($code)"; else fail "firewall: api.github.com unreachable"; fi
 
-# 3. GitHub token: repo access, push permission, night branch, PR read
 if [ -n "${GH_TOKEN:-}" ] && [ -n "${REPO:-}" ]; then
   if perms=$(gh api "repos/$REPO" --jq '.permissions.push' 2>&1); then
-    if [ "$perms" = "true" ]; then ok "GH_TOKEN can push to $REPO"; else fail "GH_TOKEN can read $REPO but not push"; fi
+    if [ "$perms" = "true" ]; then ok "GitHub credential can push to $REPO"; else fail "GitHub credential can read $REPO but not push"; fi
   else
-    fail "GH_TOKEN can't read $REPO: $perms"
+    fail "GitHub credential can't read $REPO: $perms"
   fi
-  if gh api "repos/$REPO/branches/night" --jq .name >/dev/null 2>&1; then ok "night branch exists"; else fail "night branch missing"; fi
-  if gh pr list -R "$REPO" -L 1 >/dev/null 2>&1; then ok "GH_TOKEN can list PRs"; else fail "GH_TOKEN can't list PRs (needs Pull requests: read/write)"; fi
-  if gh run list -R "$REPO" -L 1 >/dev/null 2>&1; then ok "GH_TOKEN can read CI runs"; else fail "GH_TOKEN can't read CI runs (needs Actions: read)"; fi
-
-  # 4. Clone over HTTPS and bootstrap the beads database the way loop.sh does
-  tmp=$(mktemp -d)
-  gh auth setup-git >/dev/null 2>&1
-  git config --global url."https://github.com/".insteadOf "git@github.com:"
-  git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
-  if git clone -q "https://github.com/$REPO.git" "$tmp/repo" 2>"$tmp/err"; then
-    ok "git clone over HTTPS"
-    # Save the list first: grep -q exits early and, under pipefail, would fail the pipeline.
-    if (cd "$tmp/repo" && bd bootstrap >"$tmp/bd.log" 2>&1 && bd list --status=open --json >"$tmp/list.json" 2>/dev/null) \
-       && grep -q '"id"' "$tmp/list.json"; then
-      ok "bd bootstrap over HTTPS sees the beads"
-    else
-      fail "bd bootstrap over HTTPS: $(tail -3 "$tmp/bd.log" | sed $'s/\x1b\\[[0-9;]*[A-Za-z]//g' | tr '\r\n' '  ')"
-    fi
-  else
-    fail "git clone over HTTPS: $(tail -2 "$tmp/err" | tr '\n' ' ')"
-  fi
-  rm -rf "$tmp"
+  if gh api "repos/$REPO/branches/night" --jq .name >/dev/null 2>&1; then ok "night branch exists"; else fail "night branch missing (run scripts/setup-github.sh)"; fi
 else
-  skip "GitHub checks (GH_TOKEN or REPO not set)"
+  skip "GitHub checks (REPO unset)"
 fi
 
-# 5. Claude credential works (one tiny request)
-if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}${ANTHROPIC_API_KEY:-}" ]; then
-  out=$(timeout 120 claude -p "Reply with exactly the word OK and nothing else." 2>&1 | tail -1)
-  if [ "$out" = "OK" ]; then ok "claude -p answers"; else fail "claude -p: ${out:0:200}"; fi
+prompt=$(mktemp)
+printf '%s\n' "Reply with exactly the word OK and nothing else." >"$prompt"
+agent=${AGENT:-claude}
+if [ "$agent" = "devin" ]; then
+  fail "AGENT=devin has no headless command (see night/agents/devin.sh)"
 else
-  skip "Claude check (no credential)"
+  out=$(timeout 180 bash /opt/night/agents/run-agent.sh "$prompt" 2>&1 | tail -1 || true)
+  if [ "$out" = "OK" ]; then ok "$agent answers"; else fail "$agent: ${out:0:200}"; fi
 fi
+rm -f "$prompt"
 
-# 6. BeadHub reachability. Registration (bdh :init with BEADHUB_API_KEY) is tested
-#    for real by the first `night/launch.sh 1`, since it creates an identity.
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://app.beadhub.ai/api/v1/status)
-if [ "$code" != "000" ]; then ok "BeadHub API reachable ($code)"; else fail "BeadHub API unreachable"; fi
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 https://app.beadhub.ai/api/v1/status || true)
+if [ "$code" != "000" ] && [ -n "$code" ]; then ok "BeadHub API reachable ($code)"; else fail "BeadHub API unreachable"; fi
 
 echo
 if [ "$fails" -eq 0 ]; then echo "preflight passed"; else echo "preflight: $fails check(s) failed"; fi

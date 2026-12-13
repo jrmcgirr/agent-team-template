@@ -1,5 +1,10 @@
 {
   "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "scripts/hooks/cursor-shell-guard.sh"
+      }
+    ],
     "postToolUse": [
       {
         "command": "bd cursor-hook postToolUse"

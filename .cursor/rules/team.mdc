@@ -1,0 +1,10 @@
+---
+description: Team rules for every Cursor agent in this repo
+alwaysApply: true
+---
+
+Follow AGENTS.md. It is the only team-rules document. If a Beads rule or any other file disagrees with AGENTS.md, follow AGENTS.md.
+
+Do not push to `main` or `night`. Do not force-push. Do not run `gh pr merge` or approve a pull request. Do not add the `night-ok` label. Night work is authorized only by a human edit to `night/approved-beads.txt`.
+
+Role playbooks are in `policy/roles/`.

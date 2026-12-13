@@ -29,8 +29,9 @@ example in Claude Code: `/loop 15m do one sentry sweep as described in bdh :poli
    `bdh :status` block others, so tell `{{COORDINATOR}}`.
 
 5. **Backlog**: `bdh ready`. If a lane has no ready beads, mail `{{COORDINATOR}}`.
-   At night, if there are fewer than 2 ready `night-ok` beads per running night agent
-   (`bdh ready --label night-ok`), mail `{{COORDINATOR}}`.
+   At night, compare ready beads with `night/approved-beads.txt`. If fewer than 2
+   allowlisted beads are ready per running night agent, mail `{{COORDINATOR}}`.
+   The `night-ok` label does not authorize night work.
 
 ### Rules
 

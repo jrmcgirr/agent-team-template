@@ -12,6 +12,8 @@
 agent_logs/
 .beadhub-cache/
 night/night.env
+night/github-app.pem
+night/*.pem
 .env
 .env.*
 !.env.example

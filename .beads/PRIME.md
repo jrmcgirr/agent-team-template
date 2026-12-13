@@ -135,5 +135,5 @@ bdh create --title="Write tests for X" --description="Why this issue exists and 
 bdh dep add beads-yyy beads-xxx  # Tests depend on Feature (Feature blocks tests)
 ```
 
-> **Note**: AGENTS.md and CLAUDE.md are independent files (not symlinked and not sharing an inode). Mirror substantive edits across both, or symlink one to the other.
+> **Note**: `AGENTS.md` is the team-rules file. `CLAUDE.md` only imports it. Do not copy rules into both.
 

@@ -36,6 +36,18 @@
         "matcher": "startup|resume|clear"
       }
     ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "bash scripts/hooks/pretool.sh",
+            "statusMessage": "Checking the team command guard",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash"
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [

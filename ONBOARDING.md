@@ -1,21 +1,23 @@
 # Teammate onboarding (about 15 minutes)
 
-Do this on your own machine before the project starts. You can paste this file into Claude Code
-and have it walk you through, but approve each command yourself.
+Do this on your own machine before the project starts. You can paste this file into your
+agent and have it walk you through, but approve each command yourself.
 
 ## 0. Before you start
 
 - Accept the GitHub invite to `__REPO__`.
 - Join the BeadHub project `__PROJECT__` at https://app.beadhub.ai (__LEAD__ sends the invite).
-- Install Claude Code, `gh` (and `gh auth login`), Docker if you might host the night run.
+- Install the agent you will use (Claude Code, Codex, Gemini CLI, Grok, Cursor, Aider, or another that reads `AGENTS.md`), `gh` (and `gh auth login`), and Docker if you might host the night run.
 
 ## 1. Install the tools (pinned to the versions the team tested)
 
 ```bash
-# beads (bd) 1.3.4 and bdh 0.12.3, macOS arm64 shown; swap darwin_arm64 for your platform
+# Verifies the checksum in scripts/tool-checksums.txt before extracting.
+# darwin arm64 is the example; use linux or darwin, and amd64 or arm64.
 mkdir -p ~/.local/bin
-curl -fsSL https://github.com/gastownhall/beads/releases/download/v1.3.4/beads_1.3.4_darwin_arm64.tar.gz | tar -xz -C ~/.local/bin bd
-curl -fsSL https://github.com/awebai/bdh/releases/download/v0.12.3/bdh_0.12.3_darwin_arm64.tar.gz | tar -xz -C ~/.local/bin bdh
+scripts/verify-tool.sh bd 1.3.4 darwin arm64 ~/.local/bin
+scripts/verify-tool.sh bdh 0.12.3 darwin arm64 ~/.local/bin
+export PATH="$HOME/.local/bin:$PATH"
 bd --version   # expect 1.3.4
 ```
 
@@ -49,7 +51,7 @@ Every extra agent gets its own worktree, branch and identity:
 
 ```bash
 bdh :add-worktree <role> --alias <you>-<lane>-2
-# then open a new Claude Code session in ../__REPO_NAME__-<you>-<lane>-2
+# then open your agent in ../__REPO_NAME__-<you>-<lane>-2
 ```
 
 ## 5. Check it works
@@ -58,7 +60,11 @@ bdh :add-worktree <role> --alias <you>-<lane>-2
 - Send a test mail: `bdh :aweb mail send <someone> "hello from <alias>"`.
 - `make test` passes (before the skeleton exists it runs only the shell tests in `tests/`).
 
-Then read the team rules at the top of `CLAUDE.md`. They're the same in `AGENTS.md`.
+Then read `AGENTS.md`. It is the only copy of the team rules. Run `scripts/install-guards.sh` so this clone rejects pushes to `main` and force-pushes.
+
+## Bring your own agent
+
+You do not have to use Claude Code. Codex reads `AGENTS.md` itself. Gemini reads `GEMINI.md`, Grok reads `GROK.md`, Cursor reads `.cursor/rules/team.mdc`, Aider reads `CONVENTIONS.md`, and Devin reads `devin.md`. Each of those files points at `AGENTS.md`. Claim and close beads with the same `bdh` commands, in your own worktree and alias. `agents/README.md` lists the night-swarm adapters. Hooks in this repo block `git push` to `main`, force-push, and `gh pr merge` no matter which agent runs them. A human still merges to `main`.
 
 ## 6. Team dry run (the "Dry run: two machines" bead)
 

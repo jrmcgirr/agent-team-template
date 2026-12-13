@@ -7,21 +7,39 @@ mostly waiting. Do it after the team dry run, a day or two before the first real
 
 Put them in `night/night.env` (copy `night/night.env.example`; the real file is gitignored).
 
-**`GH_TOKEN`**: a fine-grained personal access token at
-https://github.com/settings/personal-access-tokens/new
-- Resource owner: `__REPO_OWNER__`. Repository access: **only `__REPO__`**
-- Repository permissions: **Contents: read and write**, **Pull requests: read and write**,
-  **Actions: read** (Metadata: read is added automatically)
-- Expiration: 7 days
+**GitHub credential**, as a machine user or a GitHub App that is **not** a code owner
+and **not** on the ruleset bypass list. A personal token on your own login is the
+wrong identity: you could not approve the bot's pull requests, and an agent using
+your login could merge as you. `scripts/setup-github.sh` (run by a repo admin, not
+by the bot) is what actually blocks `main`. Until that ruleset is installed, a
+contents+pull-request token **can** change `main`. After it is installed:
 
-`main` is protected (PR plus green CI, admins included), so this token can't change
-`main` even though it's yours. Night agents merge into `night` only.
+- `main` needs a pull request, at least one approval, a code-owner review on
+  protected paths, and a green `test` check. Force-push and deletion are blocked.
+  The bot cannot approve its own pull request.
+- `night` needs a pull request and a code-owner review when the diff touches a
+  protected path (`scripts/protected-paths.txt`, `CODEOWNERS`). Feature work can
+  still merge with no extra approval. Force-push and deletion are blocked.
 
-**`CLAUDE_CODE_OAUTH_TOKEN`** or **`ANTHROPIC_API_KEY`** (set one)
-- `claude setup-token` gives a long-lived token on your subscription. The night run
-  then counts against your plan's usage limits, and hitting them stops the agents.
-- An API key from a Console workspace with a **spend limit** gives a hard dollar cap
-  instead. That's the safer choice for an unattended night.
+Prefer a GitHub App. The container refreshes an installation token (about an hour)
+inside the proxy. A fine-grained PAT also works: repository `__REPO__` only,
+**Contents: read and write**, **Pull requests: read and write**, **Actions: read**.
+No Administration permission. Expiration: 7 days if you use a PAT.
+
+The agent process does not see this secret. The entrypoint hands it to the egress
+proxy and starts the agent with a placeholder.
+
+**Model credential** for `AGENT` (default `claude`). Set one key in `night/night.env`.
+The proxy keeps it. Claude also gets `--max-turns` (default 30) and
+`--max-budget-usd` (default 2) per session. That budget is a client-side estimate
+and can overshoot, so put a spend limit on the provider account as well. Other
+agents are capped by `SESSION_TIMEOUT` and that provider limit; their adapters do
+not invent a max-turns flag when the CLI docs do not list one.
+
+- Claude: `ANTHROPIC_API_KEY` on a Console workspace with a spend limit, or
+  `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` (counts against the plan).
+- Codex: `OPENAI_API_KEY`. Gemini: `GEMINI_API_KEY`. Grok: `XAI_API_KEY`.
+  Aider uses whichever of those its model needs.
 
 **`BEADHUB_API_KEY`**: this is the open question the dry run answers. Look in the
 BeadHub dashboard (project `__PROJECT__`) for an API key that can register new
@@ -34,11 +52,13 @@ should authenticate.
 night/launch.sh preflight
 ```
 
-It builds the image, turns on the firewall, and checks each item with one line
-(`ok` / `FAIL` / `skip`): env vars; the firewall blocks `example.com` but reaches GitHub,
-Anthropic, BeadHub, npm and PyPI; the token can push, sees the `night` branch, PRs and CI
-runs; a clone and `bd bootstrap` over HTTPS see the beads; `claude -p` answers. Fix
-every `FAIL` before going on.
+It builds the image from this checkout (the prompt, allowlist, hooks, and guards
+are copied in then), turns on the firewall, and checks each item with one line
+(`ok` / `FAIL` / `skip`): the agent process does not hold the real tokens; the
+proxy is up; `example.com` is blocked; GitHub answers through the proxy; the
+credential can push and sees the `night` branch; the selected agent answers `OK`.
+Fix every `FAIL` before going on. Launch from a clean `main` commit. The image
+trusts the files in that checkout, not whatever `night` happens to contain.
 
 ## 3. Bring `night` up to date
 
@@ -60,10 +80,11 @@ and `bdh list --status=in_progress` for `night-*` holders, and release each one:
 bdh update <id> --assignee "" --status open --force && bdh dolt push   # --force: only for abandoned claims (container stopped)
 ```
 
-Note that `night/NIGHT_PROMPT.md` is read from the `night` branch, not from your working
-copy: prompt changes take effect only after they're merged to `main` and `night` is
-fast-forwarded (step 3). `loop.sh` and the firewall are baked into the image from your
-working copy at launch.
+`night/NIGHT_PROMPT.md`, `AGENTS.md`, the allowlist, and the loop are read from the
+image, which `launch.sh` builds from this checkout. Editing them on the `night`
+branch does not change a running container, and merging those paths into `night`
+requires a code-owner review. Fast-forward `night` from `main` (step 3) and launch
+from that same `main` commit so the image and the branch start aligned.
 
 Each run registers new aliases like `night-1-1106-1626` (month, day, then UTC time),
 because BeadHub won't reuse an alias.
@@ -103,7 +124,7 @@ Then review `git diff origin/main origin/night`. If it's good, merge `night` int
 | Symptom | Likely cause |
 |---|---|
 | `firewall check failed` at start | Docker didn't get `NET_ADMIN`/`NET_RAW`; use `night/launch.sh`, not plain `docker run` |
-| A domain the agent needs is blocked | add it to `ALLOWED_DOMAINS` in `night/init-firewall.sh` (for example a model or package host the stack uses) |
+| A domain the agent needs is blocked | add the hostname to `night/allowlists/` for that `AGENT` and rebuild. Do not open DNS or GitHub's whole IP range. |
 | `bdh :init` prompts or fails | wrong `BEADHUB_API_KEY`, or the alias is taken (launch.sh adds a run id) |
 | Sessions end within seconds: "claim rejected" | a stale claim from an old alias; see 3b. The loop stops after 3 such sessions |
 | `sync failed (403)` in session logs | `BEADHUB_API_KEY` still set after init; `loop.sh` unsets it |

@@ -18,15 +18,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Toolchains are set up only if the repo has that kind of project.
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         if: hashFiles('**/pyproject.toml') != ''
         with:
           enable-cache: true
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: hashFiles('**/package.json') != ''
         with:
           node-version: 22
@@ -34,11 +34,41 @@ jobs:
       - run: corepack enable
         if: hashFiles('**/pnpm-lock.yaml') != ''
 
-      - run: make test
+      - name: shellcheck
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          bash scripts/lint-shell.sh
 
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-logs
-          path: agent_logs/
-          retention-days: 7
+      - name: actionlint
+        run: |
+          set -euo pipefail
+          arch=$(dpkg --print-architecture)
+          case "$arch" in
+            amd64) name=actionlint_1.7.8_linux_amd64.tar.gz ;;
+            arm64) name=actionlint_1.7.8_linux_arm64.tar.gz ;;
+            *) echo "ERROR: unsupported arch $arch"; exit 1 ;;
+          esac
+          curl -fsSL -o "/tmp/$name" "https://github.com/rhysd/actionlint/releases/download/v1.7.8/$name"
+          hex=$(awk -v f="$name" '$1=="sha256" && $3==f {print $2}' scripts/tool-checksums.txt)
+          echo "$hex  /tmp/$name" | sha256sum -c -
+          tar -xzf "/tmp/$name" -C /tmp actionlint
+          /tmp/actionlint -color
+
+      - name: gitleaks
+        run: |
+          set -euo pipefail
+          arch=$(dpkg --print-architecture)
+          case "$arch" in
+            amd64) name=gitleaks_8.30.0_linux_x64.tar.gz ;;
+            arm64) name=gitleaks_8.30.0_linux_arm64.tar.gz ;;
+            *) echo "ERROR: unsupported arch $arch"; exit 1 ;;
+          esac
+          curl -fsSL -o "/tmp/$name" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/$name"
+          hex=$(awk -v f="$name" '$1=="sha256" && $3==f {print $2}' scripts/tool-checksums.txt)
+          echo "$hex  /tmp/$name" | sha256sum -c -
+          tar -xzf "/tmp/$name" -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --config .gitleaks.toml --redact --verbose
+
+      - run: make test

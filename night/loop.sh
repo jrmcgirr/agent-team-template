@@ -1,72 +1,79 @@
 #!/usr/bin/env bash
-# Runs inside one night container. Clones the repo, registers a BeadHub identity,
-# then restarts a headless Claude session with NIGHT_PROMPT.md until the timer ends.
-#
-# Env (from the --env-file that launch.sh passes):
-#   REPO=owner/name   GH_TOKEN   CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY)
-#   BEADHUB_PROJECT   BEADHUB_API_KEY   BEADHUB_ALIAS (set by launch.sh)
-#   NIGHT_HOURS (default 8)   SESSION_TIMEOUT (default 45m)
+# One night container. The prompt, allowlist, and this script come from the image
+# (/opt/night), not from the night branch this process is allowed to write to.
+# Secrets are not in this environment; the egress proxy injects them.
 set -uo pipefail
 
-: "${REPO:?}" "${GH_TOKEN:?}" "${BEADHUB_PROJECT:?}" "${BEADHUB_ALIAS:?}"
+: "${REPO:?}" "${BEADHUB_PROJECT:?}" "${BEADHUB_ALIAS:?}"
 END=$(( $(date +%s) + ${NIGHT_HOURS:-8} * 3600 ))
-WS=/home/agent/workspace
+# Defaults match the image. Tests point these at a scratch tree.
+NIGHT_ROOT=${NIGHT_ROOT:-/opt/night}
+WS=${NIGHT_WORKSPACE:-/home/agent/workspace}
+PROMPT_SRC=$NIGHT_ROOT/trusted/night/NIGHT_PROMPT.md
+ALLOW=$NIGHT_ROOT/trusted/night/approved-beads.txt
+AGENT_RUN=${NIGHT_AGENT_RUN:-$NIGHT_ROOT/agents/run-agent.sh}
+READY_PY=${NIGHT_READY_PY:-$NIGHT_ROOT/allowlist_ready.py}
+TRUSTED=$NIGHT_ROOT/trusted
 
 log() { echo "[$(date +%H:%M:%S) $BEADHUB_ALIAS] $*"; }
 
-# Git over HTTPS with the token, including the ssh-style URLs that beads' sync.remote uses.
-gh auth setup-git
-git config --global url."https://github.com/".insteadOf "git@github.com:"
-git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
-git config --global user.name "$BEADHUB_ALIAS (night agent)"
-git config --global user.email "$BEADHUB_ALIAS@night.invalid"
-
-git clone "https://github.com/$REPO.git" "$WS"
 cd "$WS" || exit 1
-git switch night
-bd bootstrap
-if ! bdh :init --project "$BEADHUB_PROJECT" --alias "$BEADHUB_ALIAS" --role developer \
-  --human "night-shift" ${BEADHUB_API_KEY:+--api-key "$BEADHUB_API_KEY"}; then
-  log "ERROR: bdh :init failed; not starting without a BeadHub identity"
-  exit 1
-fi
-# The env key is a project/service key: it can register, but while it's set bdh acts as the
-# service identity and coordination calls get 403. Use the workspace's own key from now on.
-unset BEADHUB_API_KEY
-
-mkdir -p agent_logs
 n=0
 while [ "$(date +%s)" -lt "$END" ]; do
   n=$((n + 1))
-  # Start every session from a clean, current night branch and ledger.
   git fetch --quiet origin
   git switch --quiet night && git reset --quiet --hard origin/night && git clean -fdq
+  # git clean removes untracked logs. Recreate the directory after it.
+  mkdir -p agent_logs
+  # Instructions the model reads first are the image copies, over the branch.
+  for trusted in AGENTS.md GEMINI.md GROK.md CONVENTIONS.md devin.md CLAUDE.md; do
+    if [ -f "$TRUSTED/$trusted" ]; then
+      cp -f "$TRUSTED/$trusted" "$WS/$trusted"
+    fi
+  done
   bdh dolt pull >/dev/null 2>&1 || log "WARN: dolt pull failed"
 
-  log "session $n starting"
+  prompt=$(mktemp)
+  cat "$PROMPT_SRC" >"$prompt"
+  printf '\n%s\n' "You may claim only these bead ids (baked into the image; the night-ok label is not enough):" >>"$prompt"
+  grep -vE '^[[:space:]]*(#|$)' "$ALLOW" >>"$prompt" || true
+
+  # A direct launch must not hand the model a real token. The proxy replaces placeholders.
+  if [ -n "${GH_TOKEN:-}" ] && [ "$GH_TOKEN" != "local-proxy-placeholder" ]; then
+    export GH_TOKEN=local-proxy-placeholder
+  fi
+  for secret_var in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY GOOGLE_API_KEY XAI_API_KEY BEADHUB_API_KEY; do
+    if [ -n "${!secret_var:-}" ] && [ "${!secret_var}" != "local-proxy-placeholder" ]; then
+      unset "$secret_var"
+    fi
+  done
+
+  log "session $n starting (AGENT=${AGENT:-claude})"
   started=$(date +%s)
-  timeout "${SESSION_TIMEOUT:-45m}" claude --dangerously-skip-permissions -p "$(cat night/NIGHT_PROMPT.md)" \
+  timeout "${SESSION_TIMEOUT:-45m}" bash "$AGENT_RUN" "$prompt" \
     &>"agent_logs/session-$(date +%Y%m%d-%H%M%S).log"
   log "session $n exited with $?"
+  rm -f "$prompt"
 
-  # Sessions that end within 2 minutes did no real work (claim rejected, nothing to do,
-  # an error). Three in a row means something's stuck: stop instead of looping all night.
   if [ $(( $(date +%s) - started )) -lt 120 ]; then
     short=$(( ${short:-0} + 1 ))
     if [ "$short" -ge 3 ]; then
       log "3 short sessions in a row; stopping (check the session logs and bdh :status)"
-      bdh :aweb mail send "${NIGHT_ALERT_ALIAS:-alice}" "$BEADHUB_ALIAS stopped: 3 sessions in a row did no work" >/dev/null 2>&1 || true
+      bdh :aweb mail send "${NIGHT_ALERT_ALIAS:-__COORDINATOR__}" "$BEADHUB_ALIAS stopped: 3 sessions in a row did no work" >/dev/null 2>&1 || true
       break
     fi
   else
     short=0
   fi
 
-  # If nothing is left to do, stop instead of burning tokens.
-  if ! bdh ready --label night-ok --json 2>/dev/null | grep -q '"id"'; then
-    log "no night-ok beads ready; stopping"
+  ready=$(mktemp)
+  bdh ready --json >"$ready" 2>/dev/null || true
+  if ! python3 "$READY_PY" "$ALLOW" "$ready"; then
+    log "no allowlisted beads ready; stopping"
+    rm -f "$ready"
     break
   fi
-  sleep 10
+  rm -f "$ready"
+  sleep "${NIGHT_SLEEP:-10}"
 done
 log "done"

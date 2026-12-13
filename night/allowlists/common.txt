@@ -1,0 +1,12 @@
+# Hosts every night agent may use. The proxy allows these names, not GitHub's whole IP ranges.
+github.com
+api.github.com
+codeload.github.com
+uploads.github.com
+objects.githubusercontent.com
+raw.githubusercontent.com
+release-assets.githubusercontent.com
+registry.npmjs.org
+pypi.org
+files.pythonhosted.org
+app.beadhub.ai

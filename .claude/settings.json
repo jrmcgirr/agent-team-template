@@ -1,10 +1,21 @@
 {
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash scripts/hooks/pretool.sh"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "hooks": [
           {
-            "command": "bdh :notify",
+            "command": "bash scripts/hooks/notify-untrusted.sh",
             "type": "command"
           }
         ],

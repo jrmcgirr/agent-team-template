@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Push guard, then the beads pre-push hook. core.hooksPath points here
+# (scripts/install-guards.sh). --no-verify skips this file; agent command
+# hooks and the night git wrapper refuse that flag.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+if [ -x /opt/night/scripts/git-guard.sh ]; then
+  guard=/opt/night/scripts/git-guard.sh
+else
+  guard=$root/scripts/git-guard.sh
+fi
+payload=$(cat)
+printf '%s\n' "$payload" | "$guard" pre-push
+
+beads=$root/.beads/hooks/pre-push
+if [ -x "$beads" ]; then
+  printf '%s\n' "$payload" | "$beads" "$@"
+fi
