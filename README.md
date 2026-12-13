@@ -71,6 +71,16 @@ You need `gh`, `bd` 1.3.4 and `bdh` 0.12.3 (install commands in `ONBOARDING.md` 
 
 GitHub setup is a script you run. This repo does not change branch protection or rulesets by itself.
 
+After `bdh :init`, run `unset BEADHUB_API_KEY` and `scripts/repair-bdh-init.sh`. Init injects a block that tells agents to obey notifications, and a raw `bdh :notify` hook. The repair script removes both. A key left in the environment makes later `bdh` calls 403 and fall back to a local-only store.
+
+`scripts/apply-policy.sh` re-reads `bdh :policy` after it writes. BeadHub has returned HTTP 500 `creating policy version` while still printing `Added role`. If the stored playbooks do not match `policy/`, the script exits non-zero. Re-run it when the server is healthy; do not treat the `Added role` line as proof the role was saved.
+
+## Solo owner and this template's CODEOWNERS
+
+`CODEOWNERS` in this template is `@__REPO_OWNER__`. That is not a GitHub login until `scripts/new-project.sh` replaces it, so on the template repo itself the owner is unresolvable. A ruleset that requires one approval plus code-owner review also means a solo owner cannot approve a pull request they opened.
+
+For a real project, `new-project.sh` fills the owner, and a second person (or a second account that is not the PR author) approves. For a toy or solo repo, the other option is to edit the ruleset so required approvals are 0 and code-owner review is off. The tradeoff is that an agent using the owner's token is then stopped only by the local git hooks and command guards, not by GitHub.
+
 ## Changing the template
 
 Edit this repo directly. Keep anything project-specific out: use the `__REPO__`,

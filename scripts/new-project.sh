@@ -32,8 +32,7 @@ command -v bd >/dev/null || die "bd is not installed (see ONBOARDING.md step 1)"
 [ -z "$(git status --porcelain)" ] || die "commit or stash your changes first"
 
 url=$(git config --get remote.origin.url) || die "no origin remote; clone the new repo from GitHub first"
-repo=$(sed -E 's#^(git@github\.com:|ssh://git@github\.com/|https://github\.com/)##; s#\.git$##' <<<"$url")
-[[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "origin $url is not a GitHub repo"
+repo=$(python3 scripts/normalize-beads-remote.py repo-from-origin "$url")
 owner=${repo%%/*} name=${repo#*/}
 
 [ -n "$project" ] || project=$(tr '[:upper:]_.' '[:lower:]--' <<<"$name")
@@ -79,6 +78,10 @@ log=$(mktemp)
 bd init --prefix "$project" --non-interactive >"$log" 2>&1 || { cat "$log" >&2; die "bd init failed"; }
 rm -f "$log"
 git reset -q --soft "$base"   # fold bd's own commit into ours
+# bd init copies origin, credentials included, into .beads/config.yaml sync.remote.
+if [ -f .beads/config.yaml ]; then
+  python3 scripts/normalize-beads-remote.py rewrite .beads/config.yaml "$repo"
+fi
 git diff --name-only "$base" -- . ':!.beads' | while read -r f; do
   if git cat-file -e "$base:$f" 2>/dev/null; then git checkout "$base" -- "$f"; else git rm -q -f -- "$f"; fi
 done
@@ -96,6 +99,9 @@ git add -A
 git commit -q -m "Seed the starter beads"
 
 scripts/install-guards.sh
+# install-guards rewrites .beads/hooks after the seed commit. Record that diff.
+git add -- .beads/hooks
+git diff --cached --quiet || git commit -q -m "Fail closed on beads hook timeout"
 
 echo
 echo "Done. Check the result (git log -3 --stat, bd list), then:"
