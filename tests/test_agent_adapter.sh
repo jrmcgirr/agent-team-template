@@ -23,11 +23,20 @@ run() {
   }
 }
 
-for pair in claude:claude codex:codex gemini:gemini grok:grok aider:aider; do
+for pair in claude:claude codex:codex grok:grok aider:aider; do
   name=${pair%%:*}
   bin=${pair##*:}
   cp "$tmp/stub" "$tmp/$bin"
 done
+cat >"$tmp/gemini" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "--help" ]; then
+  echo "--skip-trust"
+  exit 0
+fi
+printf '%s\n' "$@" >"$STUB_LOG"
+EOF
+chmod 755 "$tmp/gemini"
 cp "$tmp/stub" "$tmp/agent"
 
 run claude
@@ -39,6 +48,29 @@ grep -q -- '--yolo' "$tmp/log"
 grep -q -- 'exec' "$tmp/log"
 run gemini
 grep -q -- '--approval-mode=yolo' "$tmp/log"
+grep -q -- '--skip-trust' "$tmp/log"
+grep -q -- '--model' "$tmp/log"
+grep -q -- 'gemini-3.5-flash' "$tmp/log"
+GEMINI_MODEL=gemini-3.8-flash run gemini
+grep -q -- 'gemini-3.8-flash' "$tmp/log"
+if grep -q -- 'gemini-2.5-flash' "$tmp/log"; then
+  echo "ERROR: adapter pinned the retired gemini-2.5-flash model"
+  exit 1
+fi
+cat >"$tmp/gemini" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "--help" ]; then
+  echo "usage: gemini"
+  exit 0
+fi
+printf '%s\n' "$@" >"$STUB_LOG"
+EOF
+chmod 755 "$tmp/gemini"
+run gemini
+if grep -q -- '--skip-trust' "$tmp/log"; then
+  echo "ERROR: --skip-trust was passed to a CLI whose help does not list it"
+  exit 1
+fi
 run grok
 grep -q -- '--always-approve' "$tmp/log"
 grep -q -- '--no-auto-update' "$tmp/log"

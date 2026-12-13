@@ -7,7 +7,8 @@ while IFS= read -r -d '' file; do
   files+=("$file")
 done < <(find . -type f \
   ! -path './.git/*' \
-  \( -name '*.sh' -o -path './hooks/*' -o -path './.beads/hooks/*' -o -path './scripts/wrappers/*' \) \
+  ! -path './.beads/hooks/*' \
+  \( -name '*.sh' -o -path './hooks/*' -o -path './scripts/wrappers/*' \) \
   -print0)
 if [ "${#files[@]}" -eq 0 ]; then
   echo "ERROR: no shell files to check"

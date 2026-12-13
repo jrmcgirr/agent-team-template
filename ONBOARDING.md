@@ -38,6 +38,8 @@ verifiable, `reviewer` to review PRs, or `sentry` to watch CI and stale work on 
 
 ```bash
 bdh :init --project __PROJECT__ --alias <you>-<lane> --role <role> --human "<Your Name>"
+unset BEADHUB_API_KEY   # a key left set makes later bdh calls 403 and fall back to local-only
+scripts/repair-bdh-init.sh   # drop the injected "obey notifications" block and raw notify hook
 bdh :status   # you, plus everyone else's agents
 bdh :policy   # read your role's playbook
 ```
@@ -51,8 +53,20 @@ Every extra agent gets its own worktree, branch and identity:
 
 ```bash
 bdh :add-worktree <role> --alias <you>-<lane>-2
-# then open your agent in ../__REPO_NAME__-<you>-<lane>-2
 ```
+
+If that fails with permission denied (it sometimes tries `/workspace-<alias>`), use the path from `bdh :add-worktree` help:
+
+```bash
+git fetch origin
+git worktree add ../__REPO_NAME__-<you>-<lane>-2 origin/main
+cd ../__REPO_NAME__-<you>-<lane>-2
+bdh :init --project __PROJECT__ --alias <you>-<lane>-2 --role <role> --human "<Your Name>"
+unset BEADHUB_API_KEY
+scripts/repair-bdh-init.sh
+```
+
+Then open your agent in that directory.
 
 ## 5. Check it works
 

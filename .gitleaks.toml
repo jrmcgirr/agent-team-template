@@ -3,6 +3,13 @@ title = "agent-team-template"
 [extend]
 useDefault = true
 
+[[rules]]
+id = "beads-config-url-credential"
+description = "Beads sync.remote must not embed a GitHub credential"
+regex = '''https?://[^/\s:@]+:[^/\s@]+@'''
+path = '''(^|/)\.beads/config\.yaml$'''
+keywords = ["remote"]
+
 [allowlist]
 description = "Pinned checksums are hashes, not credentials"
 paths = [
