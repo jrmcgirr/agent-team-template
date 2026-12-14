@@ -1,4 +1,7 @@
-# API-key Gemini. The Code Assist endpoint is intentionally absent until a dry run confirms the hostname.
+# API-key calls use the Generative Language host.
+# Plan login (a Google account) refreshes tokens at oauth2.googleapis.com and
+# accounts.google.com, and Code Assist calls cloudcode-pa.googleapis.com.
 generativelanguage.googleapis.com
 oauth2.googleapis.com
 accounts.google.com
+cloudcode-pa.googleapis.com

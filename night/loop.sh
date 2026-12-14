@@ -9,11 +9,11 @@ END=$(( $(date +%s) + ${NIGHT_HOURS:-8} * 3600 ))
 # Defaults match the image. Tests point these at a scratch tree.
 NIGHT_ROOT=${NIGHT_ROOT:-/opt/night}
 WS=${NIGHT_WORKSPACE:-/home/agent/workspace}
-PROMPT_SRC=$NIGHT_ROOT/trusted/night/NIGHT_PROMPT.md
-ALLOW=$NIGHT_ROOT/trusted/night/approved-beads.txt
+PROMPT_SRC=${NIGHT_PROMPT_SRC:-$NIGHT_ROOT/trusted/night/NIGHT_PROMPT.md}
+ALLOW=${NIGHT_ALLOWLIST:-$NIGHT_ROOT/trusted/night/approved-beads.txt}
 AGENT_RUN=${NIGHT_AGENT_RUN:-$NIGHT_ROOT/agents/run-agent.sh}
 READY_PY=${NIGHT_READY_PY:-$NIGHT_ROOT/allowlist_ready.py}
-TRUSTED=$NIGHT_ROOT/trusted
+TRUSTED=${NIGHT_TRUSTED:-$NIGHT_ROOT/trusted}
 
 log() { echo "[$(date +%H:%M:%S) $BEADHUB_ALIAS] $*"; }
 
@@ -38,15 +38,20 @@ while [ "$(date +%s)" -lt "$END" ]; do
   printf '\n%s\n' "You may claim only these bead ids (baked into the image; the night-ok label is not enough):" >>"$prompt"
   grep -vE '^[[:space:]]*(#|$)' "$ALLOW" >>"$prompt" || true
 
-  # A direct launch must not hand the model a real token. The proxy replaces placeholders.
-  if [ -n "${GH_TOKEN:-}" ] && [ "$GH_TOKEN" != "local-proxy-placeholder" ]; then
-    export GH_TOKEN=local-proxy-placeholder
-  fi
-  for secret_var in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY GOOGLE_API_KEY XAI_API_KEY BEADHUB_API_KEY; do
-    if [ -n "${!secret_var:-}" ] && [ "${!secret_var}" != "local-proxy-placeholder" ]; then
-      unset "$secret_var"
+  # Docker: the proxy holds the real secrets and the model only sees placeholders.
+  # Computer: there is no proxy, so the CLI keeps its own key. Never print those values.
+  # BEADHUB_API_KEY is only for registration and must not stay set for later bdh calls.
+  if [ "${NIGHT_RUNTIME:-docker}" != "computer" ]; then
+    if [ -n "${GH_TOKEN:-}" ] && [ "$GH_TOKEN" != "local-proxy-placeholder" ]; then
+      export GH_TOKEN=local-proxy-placeholder
     fi
-  done
+    for secret_var in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN OPENAI_API_KEY GEMINI_API_KEY GOOGLE_API_KEY XAI_API_KEY; do
+      if [ -n "${!secret_var:-}" ] && [ "${!secret_var}" != "local-proxy-placeholder" ]; then
+        unset "$secret_var"
+      fi
+    done
+  fi
+  unset BEADHUB_API_KEY
 
   log "session $n starting (AGENT=${AGENT:-claude})"
   started=$(date +%s)

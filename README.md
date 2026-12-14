@@ -65,6 +65,32 @@ You need `gh`, `bd` 1.3.4 and `bdh` 0.12.3 (install commands in `ONBOARDING.md` 
 6. When the work starts: fill in `kickoff/BRIEF.md` and run `/kickoff` in the coordinator's
    session (any agent that can read `AGENTS.md`).
 
+## Night runtime and auth
+
+Each person copies `.agent-team/night.local.env.example` to `.agent-team/night.local.env` (gitignored). Two settings are independent. If the file is missing, the night team uses `docker` and `api_key`.
+
+| | docker | computer |
+|---|---|---|
+| plan (subscription login) | Container plus the tool's own headless token or one credential file, mounted read-only. Firewall and DNS allowlist stay on. | Runs as you, on a dedicated worktree of `night`. No sandbox. Needs `NIGHT_ACK_NO_SANDBOX=1`. |
+| api_key (pay per use) | Container. The proxy holds the key; the agent process sees a placeholder. Recommended for unattended runs. | Same worktree and secret handling, but the CLI on the host sees the key because there is no proxy. |
+
+Trade-offs, stated without ranking them except for the unattended recommendation above:
+
+| | Isolation | Egress control | Daytime quota | Billing | Prompt-injection exposure |
+|---|---|---|---|---|---|
+| docker + api_key | Container, dropped capabilities | Hostname allowlist | Separate from a subscription | Provider bill, cap the key | The key can be used from inside the container until the budget stops it |
+| docker + plan | Container | Allowlist, including the login hosts that plan needs | Shares the subscription with daytime use | Included in the plan until the plan limit | The subscription token or the one mounted credential file |
+| computer + api_key | None | None | Separate | Provider bill | The key is in your user session |
+| computer + plan | None | None | Shares the subscription | Included in the plan | Your logged-in account, as your user |
+
+`docker` + `api_key` is the unattended default: the host is not the agent, and a dedicated key can have a provider budget. The other three are available. Computer mode prints a warning and will not start until `NIGHT_ACK_NO_SANDBOX=1`.
+
+Not every adapter has a headless plan login. Claude (`claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN`, or only `~/.claude/.credentials.json`), Gemini (`~/.gemini/oauth_creds.json`), and Codex (`~/.codex/auth.json`) do. Grok, Aider, Cursor, and Devin refuse plan mode with an error instead of guessing a login file. Docker never mounts your home directory, `~/.ssh`, the keychain, or browser data. Mounts are one file, read-only.
+
+Computer mode is unattended only if you start it yourself. This repo does not install a scheduler. On Linux, a user crontab line can run `night/launch.sh 1`. On macOS, a LaunchAgent plist can run the same command. Put the plist in `~/Library/LaunchAgents` yourself if you want that.
+
+Secrets stay in `night/night.env`. For `api_key`, create a key that is not your daytime key and set a spend limit on it.
+
 ## Bring your own agent
 
 `AGENTS.md` is the only copy of the team rules. Each product has a short shim and, for the night swarm, an adapter in `night/agents/` plus the API hosts in `night/allowlists/`. The bead loop (`bdh update <id> --claim`, a branch, a pull request, a human merge, `bdh close`) is the same for every agent. Guards that do not depend on the product are `hooks/`, the GitHub rulesets from `scripts/setup-github.sh`, and the night container. `agents/README.md` is the index, including where a headless command is still a TODO.
