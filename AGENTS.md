@@ -41,14 +41,16 @@ scripts/repair-bdh-init.sh
 
 ## Bead loop
 
-These commands are the same for every agent. Nothing here is Claude-specific.
+These commands are the same for every agent. Nothing here is Claude-specific. Beads in git is the source of truth. `scripts/coord.sh` runs the loop. BeadHub (`bdh`) is optional: copy `.agent-team/coord.local.env.example` to `.agent-team/coord.local.env` and set `COORD=auto` (try BeadHub, and on 403, 500, or an unreachable server use `bd` and print a warning), `COORD=git` (never call BeadHub), or `COORD=beadhub` (fail the command when BeadHub errors, with no silent local fallback). While BeadHub is down, set `COORD=git` on every machine so two lanes do not claim in two different stores.
 
-1. `bdh dolt pull`, then `bdh ready` (your lane: `bdh ready --label lane:<name>`).
-2. `bdh update <id> --claim`, then `bdh dolt push`. If the claim is rejected, pick another bead.
+1. `scripts/coord.sh pull`, then `scripts/coord.sh ready` (your lane: `scripts/coord.sh ready --label lane:<name>`).
+2. `scripts/coord.sh claim <id>`. If the claim is rejected, pick another bead. In git-only mode the claim is `bd dolt pull`, `bd update <id> --claim`, `bd dolt push`. That push is not a cross-machine lock. Two lanes can both claim before either push. The push that loses releases the bead. Do not keep a claim that was not pushed.
 3. `git fetch && git checkout -b <alias>/<bead-id>-<slug> origin/main`.
 4. `make test-fast` while working and `make test` before pushing.
 5. Open a pull request titled `<bead-id>: <summary>`. Stop. The human reviews and merges, pinned to the SHA they reviewed: `gh pr merge <n> --squash --match-head-commit <sha>`.
-6. After that merge: `bdh close <id>`, `bdh dolt push`, and one line at the top of the `PROGRESS.md` log.
+6. After that merge: `scripts/coord.sh close <id>`, and one line at the top of the `PROGRESS.md` log.
+
+Mail and locks use the same script (`mail-send`, `mail-list`, `lock`, `unlock`). Git-only copies live in `coordination/mail` and `coordination/locks` and are published on the `coordination` branch by `scripts/coord.sh sync`. That branch is a mailbox, not a line of work to merge. Design and the wake watcher are in `docs/coordination.md`.
 
 A bead is under an hour. Split anything bigger. Every bead names the test that proves it. Labels: `lane:<name>`, plus an entry in `night/approved-beads.txt` only when a human has reviewed that the tests fully cover it.
 
@@ -60,7 +62,7 @@ To authorize night work, open a pull request that adds the bead id to `night/app
 
 ## Boundaries
 
-`contracts/` is changed only by `__COORDINATOR__`. Mail them to ask. Stay in your lane's directories. Check `bdh :aweb locks` before editing a shared file.
+`contracts/` is changed only by `__COORDINATOR__`. Mail them to ask. Stay in your lane's directories. Run `scripts/coord.sh lock <path>` before editing a shared file, and `scripts/coord.sh unlock <path>` when you stop. A git-only lock can lose a race: if the sync push is rejected, you do not hold the lock.
 
 Protected paths (the list in `scripts/protected-paths.txt`, including `night/`, `scripts/`, `policy/`, `tests/`, `Makefile`, `.github/`, and the agent instruction files) need a human code-owner review. Do not weaken, skip, or delete a test to get CI green.
 

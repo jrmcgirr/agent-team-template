@@ -17,22 +17,37 @@ night_env_file() {
   printf '%s\n' "${NIGHT_ENV_FILE:-$(night_root)/night/night.env}"
 }
 
+# KEY=VALUE data only. The files are gitignored and must not be executed.
+night_assign_file() {
+  local file=$1 line key val
+  [ -f "$file" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      ''|\#*) continue ;;
+      [A-Z_][A-Z0-9_]*=*) ;;
+      *) echo "ERROR: $file has a line that is not KEY=VALUE. It is not executed." >&2; exit 1 ;;
+    esac
+    key=${line%%=*}
+    val=${line#*=}
+    case "$key" in
+      NIGHT_RUNTIME|NIGHT_AUTH|NIGHT_ACK_NO_SANDBOX|AGENT|NIGHT_GEMINI_OAUTH|NIGHT_CLAUDE_CREDENTIALS|NIGHT_CODEX_AUTH|REPO|GH_TOKEN|GH_APP_ID|GH_APP_INSTALLATION_ID|ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|XAI_API_KEY|BEADHUB_PROJECT|BEADHUB_API_KEY|BEADHUB_ALIAS|NIGHT_HOURS|SESSION_TIMEOUT|NIGHT_MAX_TURNS|NIGHT_MAX_BUDGET_USD|NIGHT_ALERT_ALIAS|NIGHT_BEADHUB_CONFIGURED)
+        printf -v "$key" '%s' "$val"
+        export "${key?}"
+        ;;
+      *)
+        echo "ERROR: $file sets $key, which is not an allowed night setting" >&2
+        exit 1
+        ;;
+    esac
+  done <"$file"
+}
+
 night_load_config() {
   local env_file config_file
   env_file=$(night_env_file)
   config_file=$(night_config_file)
-  if [ -f "$env_file" ]; then
-    set -a
-    # shellcheck disable=SC1090
-    source "$env_file"
-    set +a
-  fi
-  if [ -f "$config_file" ]; then
-    set -a
-    # shellcheck disable=SC1090
-    source "$config_file"
-    set +a
-  fi
+  night_assign_file "$env_file"
+  night_assign_file "$config_file"
   NIGHT_RUNTIME=${NIGHT_RUNTIME:-docker}
   NIGHT_AUTH=${NIGHT_AUTH:-api_key}
   AGENT=${AGENT:-claude}

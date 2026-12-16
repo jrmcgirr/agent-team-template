@@ -29,6 +29,7 @@ bdh_json() {
   local err out
   err=$(mktemp)
   if ! out=$(bdh :policy --only-selected=false --json 2>"$err"); then
+    echo "WARNING: policy/ in git remains the source of truth. BeadHub did not answer." >&2
     echo "ERROR: bdh :policy failed: $(cat "$err") $out" >&2
     rm -f "$err"
     exit 1
@@ -49,10 +50,12 @@ bdh_write() {
   rc=$?
   set -e
   if [ "$rc" -ne 0 ]; then
+    echo "WARNING: policy/ in git remains the source of truth. BeadHub did not store this write." >&2
     echo "ERROR: bdh $* failed ($rc): $out" >&2
     exit 1
   fi
   if printf '%s\n' "$out" | grep -qiE 'BeadHub error|creating policy version|HTTP/? ?500'; then
+    echo "WARNING: policy/ in git remains the source of truth. A BeadHub 500 is not a saved policy." >&2
     echo "ERROR: BeadHub rejected the policy write (known failure: HTTP 500 creating policy version): $out" >&2
     exit 1
   fi
@@ -100,6 +103,7 @@ for f in policy/roles/*.md; do
   body=$(render "$f")
   stored=$(jq -r --arg r "$name" '.policy.roles[$r].playbook_md // empty' <<<"$current")
   if [ "$stored" != "$body" ]; then
+    echo "WARNING: policy/ in git remains the source of truth. BeadHub did not store this write." >&2
     echo "ERROR: role $name was not stored. BeadHub's 'creating policy version' 500 can print Added role and still drop the write." >&2
     missing=1
   fi

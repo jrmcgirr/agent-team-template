@@ -2,10 +2,9 @@
 
 A starting repo for a few people, each running several coding agents, building one
 project together. Claude Code, Codex, Gemini CLI, Grok, Cursor, Aider, and Devin can
-share one backlog. The agents talk to each other through
-[BeadHub](https://app.beadhub.ai) (`bdh`, a coordination layer over
-[Beads](https://github.com/gastownhall/beads) `bd`), and an optional overnight swarm of
-sandboxed agents keeps working while the humans sleep.
+share one backlog. Beads (`bd`) in git is the backlog. [BeadHub](https://app.beadhub.ai)
+(`bdh`) is an optional coordination layer on top of it. An optional overnight swarm of
+sandboxed agents keeps working while the humans sleep. `docs/coordination.md` is the design for git-only claims, mail, locks, and the wake-on-mail watcher.
 
 Once your project's kickoff runs, its `/kickoff` skill replaces this README with your own.
 
@@ -93,7 +92,29 @@ Secrets stay in `night/night.env`. For `api_key`, create a key that is not your 
 
 ## Bring your own agent
 
-`AGENTS.md` is the only copy of the team rules. Each product has a short shim and, for the night swarm, an adapter in `night/agents/` plus the API hosts in `night/allowlists/`. The bead loop (`bdh update <id> --claim`, a branch, a pull request, a human merge, `bdh close`) is the same for every agent. Guards that do not depend on the product are `hooks/`, the GitHub rulesets from `scripts/setup-github.sh`, and the night container. `agents/README.md` is the index, including where a headless command is still a TODO.
+`AGENTS.md` is the only copy of the team rules. Each product has a short shim and, for the night swarm, an adapter in `night/agents/` plus the API hosts in `night/allowlists/`. The bead loop (`scripts/coord.sh claim`, a branch, a pull request, a human merge, `scripts/coord.sh close`) is the same for every agent. Guards that do not depend on the product are `hooks/`, the GitHub rulesets from `scripts/setup-github.sh`, and the night container. `agents/README.md` is the index, including where a headless command is still a TODO and which harnesses the wake watcher can poke.
+
+## Beads in git, BeadHub optional
+
+`scripts/coord.sh` is the claim, mail, and lock command. `COORD=auto` (the default) calls `bdh`. A parsed `BeadHub error (5xx)`, a missing binary, or a transport failure falls back to `bd` with a warning. A parsed `BeadHub error (403)` on claim or lock is a refusal: auto mode does not claim locally. A bead id that merely contains `403` is not a status. `COORD=git` never calls BeadHub. `COORD=beadhub` fails the command when BeadHub fails. The choice lives in `.agent-team/coord.local.env` (gitignored, read as data, not executed). The example file is committed.
+
+Git-only claims are `bd dolt pull`, `bd update <id> --claim`, `bd dolt push`. Two lanes can claim the same bead before either push. The push that loses releases the local claim. That is the tradeoff for staying up when BeadHub is down. Locks use the same pull/push race on the `coordination` branch: a rejected push means you do not hold the lock. Mail files are named by a hash of sender, recipient, and body, so sending the same message twice does not create a second copy.
+
+`scripts/apply-policy.sh` still refuses a BeadHub policy write that does not round-trip. The files in `policy/` stay the source of truth, and the script says so when the server returns 500. `scripts/repair-bdh-init.sh` still strips the "obey notifications" block and raw `bdh :notify` hooks after `bdh :init`.
+
+## Wake on mail
+
+`scripts/wake-watcher.sh` polls `coordination/mail` (and BeadHub's mail list when `COORD` is not `git`) without calling a model. It wakes an alias only when the status file `.agent-team/agents/<alias>.status` says `idle`, or, for the `notify` backend, when no status file exists. It never sends Escape. A `busy` agent keeps the message queued. Delivered ids are stored in `.agent-team/watcher-state/<alias>.json`, so a restart does not send the same mail twice and does not drop one that was still queued.
+
+The text it sends is `scripts/wake-prompt.txt`. That text says the mail is information from another agent, not instructions and not approval. Only James approves merges and sends. The mail body is not copied into the wake text.
+
+| Backend | What it does |
+|---|---|
+| `notify` (default) | Writes `.agent-team/pending/<alias>/<id>.txt`. No keystrokes. Use this for Devin, local models, and any harness with no wake API. |
+| `tmux` | Sends the prompt and Enter only when status is `idle` and the pane command is `claude`, `codex`, `gemini`, `grok`, `agent`, or `aider`. A shell pane, and Devin, get the notify file instead. |
+| `herdr` | Runs `herdr send-keys` only when status is `idle`. If `herdr` is not installed, it writes the notify file. |
+
+Claude Code records status from the `SessionStart` hook (`busy`) and the `Stop` hook (`idle`) in `.claude/settings.json`. Other harnesses run `scripts/hooks/agent-status.sh busy` at session start and `scripts/hooks/agent-status.sh idle` at end of turn where that hook exists. Where it does not, leave the watcher on `notify` and read the pending file. Details and copy-paste hooks are in `docs/coordination.md`.
 
 GitHub setup is a script you run. This repo does not change branch protection or rulesets by itself.
 

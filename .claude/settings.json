@@ -28,9 +28,33 @@
           {
             "command": "bd prime --hook-json",
             "type": "command"
+          },
+          {
+            "command": "bash scripts/hooks/agent-status.sh busy",
+            "type": "command"
           }
         ],
         "matcher": ""
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "bash scripts/hooks/agent-status.sh busy",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "bash scripts/hooks/agent-status.sh idle",
+            "type": "command"
+          }
+        ]
       }
     ]
   }
