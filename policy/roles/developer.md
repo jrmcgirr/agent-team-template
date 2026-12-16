@@ -4,7 +4,7 @@ You write code and implement features. The coordinator is `{{COORDINATOR}}`.
 
 ### Responsibilities
 
-- Claim beads with `bdh update <id> --claim`, then `bdh dolt push` straight away
+- Claim beads with `scripts/coord.sh claim <id>` (git Beads, with BeadHub only when `COORD` says so)
 - Make the bead's named test pass (write it first if it doesn't exist yet)
 - Commit often with clear messages, on your own branch
 - Report blockers by mail to `{{COORDINATOR}}`
@@ -13,20 +13,18 @@ You write code and implement features. The coordinator is `{{COORDINATOR}}`.
 ### Daily Loop
 
 ```bash
-bdh :status              # Your identity + team status
-bdh :aweb mail list      # Check for messages
-bdh dolt pull            # Get the latest beads from teammates
-bdh ready                # Find available work (add --label lane:<x> for your lane)
-bdh show <id>            # Review task details before starting
+scripts/coord.sh mail-list          # Messages for this alias
+scripts/coord.sh pull               # Latest beads from teammates
+scripts/coord.sh ready              # Unblocked work (add --label lane:<x> for your lane)
+bd show <id>                        # Review task details before starting
 ```
 
 ### Work Patterns
 
 **Starting work:**
 ```bash
-bdh show <id>                          # Read the description and acceptance criterion
-bdh update <id> --claim                # Claim it
-bdh dolt push                          # Make the claim visible on other machines
+bd show <id>                            # Read the description and acceptance criterion
+scripts/coord.sh claim <id>            # Claim it and push. If push fails, the bead is not yours.
 git fetch && git checkout -b <your-alias>/<id>-<slug> origin/main
 ```
 
@@ -54,9 +52,9 @@ bdh create --title="Found: edge case in auth" --type=bug --deps discovered-from:
 make test                              # Must pass before you push
 git push -u origin HEAD
 gh pr create --title "<id>: <summary>" --body "Bead <id>. <what changed, how it was tested>"
-bdh :aweb mail send {{COORDINATOR}} "PR for <id> ready for review: <url>"
+scripts/coord.sh mail-send {{COORDINATOR}} "PR for <id> ready for review: <url>"
 # After your human merges the PR:
-bdh close <id> && bdh dolt push
+scripts/coord.sh close <id>
 # Then add one line to the PROGRESS.md log.
 ```
 
@@ -66,7 +64,7 @@ bdh close <id> && bdh dolt push
 bdh :aweb chat send-and-wait {{COORDINATOR}} "Is project_id nullable?" --start-conversation
 
 # For status updates:
-bdh :aweb mail send {{COORDINATOR}} "Blocked on <id>: need API access"
+scripts/coord.sh mail-send {{COORDINATOR}} "Blocked on <id>: need API access"
 ```
 
 ### Focus

@@ -17,6 +17,15 @@ TRUSTED=${NIGHT_TRUSTED:-$NIGHT_ROOT/trusted}
 
 log() { echo "[$(date +%H:%M:%S) $BEADHUB_ALIAS] $*"; }
 
+LOOP_DIR=$(cd "$(dirname "$0")" && pwd)
+if [ -x "$LOOP_DIR/../scripts/coord.sh" ]; then
+  COORD_SH=$LOOP_DIR/../scripts/coord.sh
+elif [ -x "$LOOP_DIR/scripts/coord.sh" ]; then
+  COORD_SH=$LOOP_DIR/scripts/coord.sh
+else
+  COORD_SH=
+fi
+
 cd "$WS" || exit 1
 n=0
 while [ "$(date +%s)" -lt "$END" ]; do
@@ -31,7 +40,12 @@ while [ "$(date +%s)" -lt "$END" ]; do
       cp -f "$TRUSTED/$trusted" "$WS/$trusted"
     fi
   done
-  bdh dolt pull >/dev/null 2>&1 || log "WARN: dolt pull failed"
+  # coord.sh uses BeadHub when it is healthy and bd in git when it is not.
+  if [ -n "$COORD_SH" ]; then
+    COORD_ROOT=$WS COORD_ALIAS=$BEADHUB_ALIAS bash "$COORD_SH" pull >/dev/null 2>&1 || log "WARN: dolt pull failed"
+  else
+    bdh dolt pull >/dev/null 2>&1 || log "WARN: dolt pull failed"
+  fi
 
   prompt=$(mktemp)
   cat "$PROMPT_SRC" >"$prompt"
@@ -64,7 +78,11 @@ while [ "$(date +%s)" -lt "$END" ]; do
     short=$(( ${short:-0} + 1 ))
     if [ "$short" -ge 3 ]; then
       log "3 short sessions in a row; stopping (check the session logs and bdh :status)"
-      bdh :aweb mail send "${NIGHT_ALERT_ALIAS:-__COORDINATOR__}" "$BEADHUB_ALIAS stopped: 3 sessions in a row did no work" >/dev/null 2>&1 || true
+      if [ -n "$COORD_SH" ]; then
+        COORD_ROOT=$WS COORD_ALIAS=$BEADHUB_ALIAS bash "$COORD_SH" mail-send "${NIGHT_ALERT_ALIAS:-__COORDINATOR__}" "$BEADHUB_ALIAS stopped: 3 sessions in a row did no work" >/dev/null 2>&1 || true
+      else
+        bdh :aweb mail send "${NIGHT_ALERT_ALIAS:-__COORDINATOR__}" "$BEADHUB_ALIAS stopped: 3 sessions in a row did no work" >/dev/null 2>&1 || true
+      fi
       break
     fi
   else
@@ -72,7 +90,11 @@ while [ "$(date +%s)" -lt "$END" ]; do
   fi
 
   ready=$(mktemp)
-  bdh ready --json >"$ready" 2>/dev/null || true
+  if [ -n "$COORD_SH" ]; then
+    COORD_ROOT=$WS COORD_ALIAS=$BEADHUB_ALIAS bash "$COORD_SH" ready --json >"$ready" 2>/dev/null || true
+  else
+    bdh ready --json >"$ready" 2>/dev/null || true
+  fi
   if ! python3 "$READY_PY" "$ALLOW" "$ready"; then
     log "no allowlisted beads ready; stopping"
     rm -f "$ready"

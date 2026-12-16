@@ -78,7 +78,17 @@ Then read `AGENTS.md`. It is the only copy of the team rules. Run `scripts/insta
 
 ## Bring your own agent
 
-You do not have to use Claude Code. Codex reads `AGENTS.md` itself. Gemini reads `GEMINI.md`, Grok reads `GROK.md`, Cursor reads `.cursor/rules/team.mdc`, Aider reads `CONVENTIONS.md`, and Devin reads `devin.md`. Each of those files points at `AGENTS.md`. Claim and close beads with the same `bdh` commands, in your own worktree and alias. `agents/README.md` lists the night-swarm adapters. Hooks in this repo block `git push` to `main`, force-push, and `gh pr merge` no matter which agent runs them. A human still merges to `main`.
+You do not have to use Claude Code. Codex reads `AGENTS.md` itself. Gemini reads `GEMINI.md`, Grok reads `GROK.md`, Cursor reads `.cursor/rules/team.mdc`, Aider reads `CONVENTIONS.md`, and Devin reads `devin.md`. Each of those files points at `AGENTS.md`. Claim and close beads with `scripts/coord.sh`, in your own worktree and alias. `agents/README.md` lists the night-swarm adapters and how each one is woken. Hooks in this repo block `git push` to `main`, force-push, and `gh pr merge` no matter which agent runs them. A human still merges to `main`.
+
+## Without BeadHub
+
+BeadHub is optional. Copy `.agent-team/coord.local.env.example` to `.agent-team/coord.local.env` and set `COORD=git`. Claims, mail, and locks then use `bd` and the `coordination` branch. Chat and `bdh :escalate` exist only when BeadHub is up. A git-only dry run:
+
+- [ ] **Claims.** On machine A, `scripts/coord.sh claim <id>`. On machine B, `scripts/coord.sh pull`, then `scripts/coord.sh ready` no longer lists it. B's claim of the same id fails or releases itself when the push loses.
+- [ ] **Locks.** A runs `scripts/coord.sh lock <path>`. B runs `scripts/coord.sh sync pull`, then B's lock of that path fails. A runs `scripts/coord.sh unlock <path>`.
+- [ ] **Mail.** A runs `scripts/coord.sh mail-send <B> "hello"`. B runs `scripts/wake-watcher.sh --alias <B> --once` and reads it with `scripts/coord.sh mail-list`. The wake text does not include the mail body.
+
+Set `COORD=git` on every machine while BeadHub is down. `COORD=auto` on one machine and a healthy BeadHub on another can split a claim across two stores.
 
 ## 6. Team dry run (the "Dry run: two machines" bead)
 

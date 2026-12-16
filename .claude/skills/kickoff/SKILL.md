@@ -14,9 +14,8 @@ they approve.
 ## 0. Set up
 
 ```bash
-bdh :status                       # you should be the coordinator
-bdh dolt pull
-bdh update __BEAD_KICKOFF__ --claim && bdh dolt push   # the kickoff bead
+scripts/coord.sh pull
+scripts/coord.sh claim __BEAD_KICKOFF__    # the kickoff bead. BeadHub is optional.
 git fetch && git checkout -b <your-alias>/kickoff origin/main
 ```
 
@@ -134,7 +133,6 @@ gh pr create --title "__BEAD_KICKOFF__: kickoff plan" --body "Demo, architecture
 ```
 
 A human merges the PR once CI is green. Then:
-- `bdh close __BEAD_KICKOFF__ && bdh dolt push`
-- Mail every agent in `bdh :aweb who` with: "Backlog is live. Read ARCHITECTURE.md and
-  DEMO.md, then `bdh ready --label lane:<your lane>`."
-- Assign the first bead of each lane with `bdh update <id> --assignee <alias>` if the brief names owners.
+- `scripts/coord.sh close __BEAD_KICKOFF__`
+- Mail every agent: `scripts/coord.sh mail-send <alias> "Backlog is live. Read ARCHITECTURE.md and DEMO.md, then scripts/coord.sh ready --label lane:<your lane>."`
+- Assign the first bead of each lane with `bd update <id> --assignee <alias>` if the brief names owners.

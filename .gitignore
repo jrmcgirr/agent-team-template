@@ -13,8 +13,14 @@ agent_logs/
 .beadhub-cache/
 night/night.env
 .agent-team/night.local.env
+.agent-team/coord.local.env
 .agent-team/*.log
 .agent-team/*.pids
+.agent-team/watcher-state/
+.agent-team/agents/
+.agent-team/pending/
+coordination/mail/*.json
+coordination/locks/*.json
 night/github-app.pem
 night/*.pem
 .env

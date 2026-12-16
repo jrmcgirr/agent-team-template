@@ -38,7 +38,7 @@ RUN useradd -m -s /bin/bash agent \
 COPY scripts/wrappers/git /usr/local/bin/git
 COPY scripts/wrappers/gh /usr/local/bin/gh
 COPY scripts/wrappers/bdh /usr/local/bin/bdh
-COPY scripts/git-guard.sh scripts/command_guard.py scripts/protected-path.sh scripts/protected-paths.txt /opt/night/scripts/
+COPY scripts/git-guard.sh scripts/command_guard.py scripts/protected-path.sh scripts/protected-paths.txt scripts/coord.sh /opt/night/scripts/
 COPY night/egress_proxy.py night/entrypoint.sh night/init-firewall.sh night/write-dnsmasq.sh \
      night/agent-env.sh night/loop.sh night/bootstrap.sh night/preflight.sh night/allowlist_ready.py \
      /opt/night/
@@ -54,7 +54,7 @@ RUN chmod 755 /usr/local/bin/git /usr/local/bin/gh /usr/local/bin/bdh \
       /opt/night/entrypoint.sh /opt/night/init-firewall.sh /opt/night/write-dnsmasq.sh \
       /opt/night/agent-env.sh /opt/night/loop.sh /opt/night/bootstrap.sh /opt/night/preflight.sh \
       /opt/night/agents/*.sh /opt/night/trusted/hooks/* /opt/night/scripts/git-guard.sh \
-      /opt/night/scripts/protected-path.sh \
+      /opt/night/scripts/protected-path.sh /opt/night/scripts/coord.sh \
  && chmod -R a+rX /opt/night \
  && chown -R root:root /opt/night \
  && chmod -R a-w /opt/night

@@ -16,7 +16,24 @@ Role playbooks are markdown in `policy/roles/`. `scripts/apply-policy.sh` pushes
 
 ## Identity and lanes
 
-Each agent gets its own worktree and BeadHub alias (`bdh :add-worktree`), and claims beads with `bdh update <id> --claim`. The night container registers `night-<n>-<run>` and can claim only ids baked into `night/approved-beads.txt`. Day agents do not add that file's entries; a human merges them.
+Each agent gets its own worktree and alias, and claims beads with `scripts/coord.sh claim <id>`. BeadHub's `bdh :add-worktree` is optional. The night container registers `night-<n>-<run>` and can claim only ids baked into `night/approved-beads.txt`. Day agents do not add that file's entries; a human merges them.
+
+## Wake on mail
+
+`scripts/wake-watcher.sh` is vendor-neutral. It does not read the mail body into the prompt. Support by harness:
+
+| Harness | Status hook in this repo | Wake |
+|---|---|---|
+| Claude Code | `SessionStart` writes `busy`, `Stop` writes `idle` | tmux or herdr when idle; otherwise `notify` |
+| Codex | No end-of-turn hook is wired here. `SessionStart` is Beads context only | `notify`, or tmux once something runs `scripts/hooks/agent-status.sh idle` |
+| Gemini CLI | `BeforeTool` only. No end-of-turn hook is documented in this repo | `notify` |
+| Grok | No hook file in this repo | `notify`, or tmux after a manual idle status |
+| Cursor | `sessionStart` is Beads context only. No end hook is documented here | `notify` |
+| Aider | No hook | `notify` |
+| Devin | No local wake API (the night adapter is still a TODO). API wake is future work in `docs/future/devin-api-wake.md` | `notify` only. This repo does not call the Devin API |
+| Local models | No shared wake API | `notify` |
+
+`notify` writes a file under `.agent-team/pending/<alias>/` and prints a one-line manual notice. It does not type into a terminal.
 
 ## Adding an agent
 
