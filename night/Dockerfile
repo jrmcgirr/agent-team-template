@@ -38,7 +38,7 @@ RUN useradd -m -s /bin/bash agent \
 COPY scripts/wrappers/git /usr/local/bin/git
 COPY scripts/wrappers/gh /usr/local/bin/gh
 COPY scripts/wrappers/bdh /usr/local/bin/bdh
-COPY scripts/git-guard.sh scripts/command_guard.py scripts/protected-path.sh scripts/protected-paths.txt scripts/coord.sh /opt/night/scripts/
+COPY scripts/git-guard.sh scripts/command_guard.py scripts/protected-path.sh scripts/protected-paths.txt scripts/coord.sh scripts/coord_sync.py /opt/night/scripts/
 COPY night/egress_proxy.py night/entrypoint.sh night/init-firewall.sh night/write-dnsmasq.sh \
      night/agent-env.sh night/loop.sh night/bootstrap.sh night/preflight.sh night/allowlist_ready.py \
      /opt/night/

@@ -17,11 +17,19 @@ state_dir=$root/.agent-team/watcher-state
 status_dir=$root/.agent-team/agents
 coord_file=${COORD_FILE:-$root/.agent-team/coord.local.env}
 if [ -f "$coord_file" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  source "$coord_file"
-  set +a
-  alias_name=${COORD_ALIAS:-$alias_name}
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      ''|\#*) continue ;;
+      COORD=*|COORD_ALIAS=*) ;;
+      *) echo "ERROR: $coord_file may only set COORD and COORD_ALIAS" >&2; exit 1 ;;
+    esac
+    key=${line%%=*}
+    val=${line#*=}
+    case "$key" in
+      COORD) COORD=$val ;;
+      COORD_ALIAS) alias_name=$val ;;
+    esac
+  done <"$coord_file"
 fi
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -36,6 +44,10 @@ while [ $# -gt 0 ]; do
     *) echo "usage: wake-watcher.sh [--alias a] [--once] [--backend tmux|herdr|notify] [--target t]" >&2; exit 2 ;;
   esac
 done
+if ! python3 -c 'import re,sys; v=sys.argv[1]; sys.exit(0 if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,64}", v) else 1)' "$alias_name"; then
+  echo "ERROR: alias has characters the watcher will not use in a path" >&2
+  exit 2
+fi
 mkdir -p "$state_dir" "$mail_dir" "$status_dir"
 state=$state_dir/$alias_name.json
 prompt=$(cat "$bin/wake-prompt.txt")
@@ -112,12 +124,38 @@ idle_enough() {
 }
 
 notify_write() {
-  local dir=$root/.agent-team/pending/$alias_name
+  local base=$root/.agent-team/pending
   if [ -n "${WAKE_PENDING_DIR:-}" ]; then
-    dir=$WAKE_PENDING_DIR/$alias_name
+    base=$WAKE_PENDING_DIR
   fi
-  mkdir -p "$dir"
-  printf '%s\n' "$prompt" >"$dir/$1.txt"
+  python3 - "$base" "$alias_name" "$1" "$prompt" <<'PY'
+import hashlib, os, re, sys
+base, alias, mid, prompt = sys.argv[1:]
+safe = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,64}")
+if not safe.fullmatch(alias):
+    sys.exit("ERROR: alias has characters the watcher will not use in a path")
+name = mid if safe.fullmatch(mid) else hashlib.sha256(mid.encode()).hexdigest()[:16]
+if os.path.lexists(base) and os.path.islink(base):
+    sys.exit("ERROR: refusing to write a pending notice through a symlink")
+os.makedirs(base, exist_ok=True)
+root = os.path.realpath(base)
+if os.path.islink(base) or os.path.realpath(base) != root:
+    sys.exit("ERROR: refusing to write a pending notice through a symlink")
+dest_dir = os.path.join(root, alias)
+os.makedirs(dest_dir, exist_ok=True)
+if os.path.islink(dest_dir):
+    sys.exit("ERROR: refusing to write a pending notice through a symlink")
+dest = os.path.join(dest_dir, name + ".txt")
+if os.path.islink(dest):
+    sys.exit("ERROR: refusing to write a pending notice through a symlink")
+if os.path.commonpath([os.path.realpath(dest_dir), root]) != root:
+    sys.exit("ERROR: pending path escapes the pending directory")
+fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+try:
+    os.write(fd, (prompt + "\n").encode())
+finally:
+    os.close(fd)
+PY
   echo "manual: new mail for $alias_name is in coordination/mail. No wake keystrokes were sent."
   note "$1"
 }
@@ -184,27 +222,32 @@ if coord != "git" and shutil.which("bdh"):
         secret = os.environ.get(key) or ""
         if len(secret) >= 6:
             text = text.replace(secret, "***redacted***")
-    bad = proc.returncode != 0 or any(tok in text for tok in ("BeadHub error", "403", "500", "creating policy version"))
-    if bad:
-        print("WARNING: BeadHub mail list failed; watching coordination/mail only", file=sys.stderr)
-    else:
+    # Status comes from the exit code and a structured error line, not from
+    # digits that happen to sit in a message body.
+    import re
+    err = re.search(r"(?m)^BeadHub error \((\d+)\)", proc.stderr or "")
+    failed = proc.returncode != 0 or (err is not None and int(err.group(1)) >= 400)
+    data = None
+    if not failed:
         try:
             data = json.loads(proc.stdout or "[]")
         except json.JSONDecodeError:
             print("WARNING: BeadHub mail list was not JSON this watcher understands; watching coordination/mail only", file=sys.stderr)
-            data = None
-        rows = data
-        if isinstance(data, dict):
-            rows = data.get("messages") or data.get("mail") or data.get("items") or []
-        if isinstance(rows, list):
-            for item in rows:
-                if not isinstance(item, dict) or not item.get("id"):
-                    continue
-                dest = item.get("to") or item.get("recipient") or item.get("alias")
-                if dest == alias:
-                    ids.append(str(item["id"]))
-        elif data is not None:
-            print("WARNING: BeadHub mail list was not a list of messages; watching coordination/mail only", file=sys.stderr)
+    else:
+        print("WARNING: BeadHub mail list failed; watching coordination/mail only", file=sys.stderr)
+    rows = data
+    if isinstance(data, dict):
+        rows = data.get("messages") or data.get("mail") or data.get("items") or []
+    if isinstance(rows, list):
+        for item in rows:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            dest = item.get("to") or item.get("recipient") or item.get("alias")
+            # The inbox is already this alias's mail. A missing recipient still counts.
+            if dest in (None, alias):
+                ids.append(str(item["id"]))
+    elif data is not None:
+        print("WARNING: BeadHub mail list was not a list of messages; watching coordination/mail only", file=sys.stderr)
 for mid in ids:
     print(mid)
 PY

@@ -55,6 +55,11 @@
             "command": "bd codex-hook UserPromptSubmit",
             "statusMessage": "Refreshing Beads context",
             "type": "command"
+          },
+          {
+            "command": "bash scripts/hooks/agent-status.sh busy",
+            "statusMessage": "Marking the session busy",
+            "type": "command"
           }
         ]
       }

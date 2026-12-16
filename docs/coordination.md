@@ -8,7 +8,7 @@ Beads (`bd`) committed through `bd dolt push` / `bd dolt pull` is the backlog. B
 
 | `COORD` | Behavior |
 |---|---|
-| `auto` | Call `bdh`. On a missing binary, a non-zero exit, `BeadHub error`, HTTP 403, HTTP 500, or `creating policy version`, print a warning and use git. |
+| `auto` | Call `bdh`. A missing binary, a transport failure, or a structured `BeadHub error (5xx)` falls back to git with a warning. A structured 403 on claim or lock does not: that is a refusal, not an outage. |
 | `git` | Do not call `bdh`. |
 | `beadhub` | `bdh` errors fail the command. There is no silent local fallback and no "Added role" success. |
 
@@ -32,7 +32,9 @@ That race is the cost of working through an outage. BeadHub's claim is one hoste
 
 Git-only mail is a JSON file in `coordination/mail`. The file name is a hash of sender, recipient, and body, so a retry does not duplicate it. Locks are JSON files in `coordination/locks`, one per path.
 
-Those directories are gitignored on feature branches. `scripts/coord.sh sync push` publishes them on the branch `coordination` (an orphan mailbox branch). `sync pull` unions mail and refreshes locks. Do not merge `coordination` into `main`.
+Those directories are gitignored on feature branches. `scripts/coord.sh sync push` publishes them on the branch `coordination` (an orphan mailbox branch). Sync uses git plumbing and never checks that branch out, so a commit there cannot run this repo's hooks. Only regular files at `coordination/mail/*.json` and `coordination/locks/*.json` are read. `sync pull` unions mail and refreshes locks. Do not merge `coordination` into `main`.
+
+A lock or a mail record that names this machine must include an HMAC from `.agent-team/lock-secret` (gitignored). Another lane can still write its own name into a file; that name is not authenticated. It cannot publish a record as you. The night allowlist, when `NIGHT_ALLOWLIST` is set, is checked before either `bdh` or `bd`, and a bead that is not on it is not claimed.
 
 Lock publish is not last-write-wins:
 
@@ -63,7 +65,7 @@ Status comes from `.agent-team/agents/<alias>.status` (`idle` or `busy`), writte
 
 Claude Code, in `.claude/settings.json`:
 
-- `SessionStart` runs `bash scripts/hooks/agent-status.sh busy`
+- `SessionStart` and `UserPromptSubmit` run `bash scripts/hooks/agent-status.sh busy`
 - `Stop` runs `bash scripts/hooks/agent-status.sh idle`
 
 Devin stays on `notify` in this repo. An API wake is future work, written up in [docs/future/devin-api-wake.md](future/devin-api-wake.md) and tracked as Beads issue `template-s4t`. This watcher does not call `api.devin.ai`.

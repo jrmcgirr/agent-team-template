@@ -37,6 +37,16 @@
         "matcher": ""
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "bash scripts/hooks/agent-status.sh busy",
+            "type": "command"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

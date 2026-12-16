@@ -96,7 +96,7 @@ Secrets stay in `night/night.env`. For `api_key`, create a key that is not your 
 
 ## Beads in git, BeadHub optional
 
-`scripts/coord.sh` is the claim, mail, and lock command. `COORD=auto` (the default) calls `bdh` and, on a 403, a 500, `BeadHub error`, or a missing binary, prints a warning and uses `bd` plus files under `coordination/`. `COORD=git` never calls BeadHub. `COORD=beadhub` fails the command when BeadHub fails, so a 500 cannot look like success. The choice lives in `.agent-team/coord.local.env` (gitignored). The example file is committed.
+`scripts/coord.sh` is the claim, mail, and lock command. `COORD=auto` (the default) calls `bdh`. A parsed `BeadHub error (5xx)`, a missing binary, or a transport failure falls back to `bd` with a warning. A parsed `BeadHub error (403)` on claim or lock is a refusal: auto mode does not claim locally. A bead id that merely contains `403` is not a status. `COORD=git` never calls BeadHub. `COORD=beadhub` fails the command when BeadHub fails. The choice lives in `.agent-team/coord.local.env` (gitignored, read as data, not executed). The example file is committed.
 
 Git-only claims are `bd dolt pull`, `bd update <id> --claim`, `bd dolt push`. Two lanes can claim the same bead before either push. The push that loses releases the local claim. That is the tradeoff for staying up when BeadHub is down. Locks use the same pull/push race on the `coordination` branch: a rejected push means you do not hold the lock. Mail files are named by a hash of sender, recipient, and body, so sending the same message twice does not create a second copy.
 

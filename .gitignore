@@ -14,6 +14,8 @@ agent_logs/
 night/night.env
 .agent-team/night.local.env
 .agent-team/coord.local.env
+.agent-team/devin-sessions.json
+.agent-team/lock-secret
 .agent-team/*.log
 .agent-team/*.pids
 .agent-team/watcher-state/
